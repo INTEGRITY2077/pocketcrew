@@ -251,6 +251,11 @@ a.wiki.agent{color:#8ab4f8;border-bottom-color:#3a5f9e}
 #graph-svg text{fill:#c9ced6;font-size:11px;pointer-events:none}
 #graph-svg .gnode{cursor:pointer}
 #graph-svg .gnode:hover circle{stroke:#fff;stroke-width:2}
+#graph-svg.hand{cursor:grab}
+#graph-svg.hand .gnode{cursor:grab}
+#graph-svg.panning{cursor:grabbing}
+#graph-svg.panning .gnode{cursor:grabbing}
+.graphbar .btn.tool.active{background:var(--accent);color:#fff;border-color:var(--accent)}
 .graphlegend{font-size:11.5px;color:var(--muted);padding:8px 12px;border-top:1px solid var(--line);line-height:1.7}
 .graphctl{padding:10px 12px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.015)}
 .graphctl-head{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;font-size:13px}
@@ -363,6 +368,8 @@ a.wiki.agent{color:#8ab4f8;border-bottom-color:#3a5f9e}
         <b style="font-size:14px">🕸️ 일감 그래프</b>
         <select id="graph-goal" onchange="loadGraph()"><option value="">전체 목표</option></select>
         <select id="graph-agent" onchange="loadGraph()"><option value="">전체 에이전트</option></select>
+        <button class="btn ghost small tool active" id="graph-tool-select" onclick="setGraphTool('select')" title="선택 도구 (V)">👆 선택</button>
+        <button class="btn ghost small tool" id="graph-tool-hand" onclick="setGraphTool('hand')" title="손바닥 도구: 끌어서 화면 이동 (H)">✋ 손바닥</button>
         <button class="btn ghost small" onclick="graphZoom(1.25)">＋ 확대</button>
         <button class="btn ghost small" onclick="graphZoom(0.8)">－ 축소</button>
         <button class="btn ghost small" onclick="loadGraph()">↻ 다시 그리기</button>
@@ -390,7 +397,7 @@ a.wiki.agent{color:#8ab4f8;border-bottom-color:#3a5f9e}
         <span style="color:#b3a8ff">─ 위키링크/언급</span> ·
         <span style="color:#7dd3a8">─ 첨부 파일</span> ·
         <span style="color:#5f6368">─ 담당</span><br>
-        🎯 목표(가장 큼) ◆ 에픽 ▣ 스토리 ▢ 태스크(작음) 🤖 에이전트 📎 파일 — 드래그로 이동, 휠/버튼으로 확대하면 라벨이 더 보여요</div>
+        🎯 목표(가장 큼) ◆ 에픽 ▣ 스토리 ▢ 태스크(작음) 🤖 에이전트 📎 파일 — ✋ 손바닥(H)으로 끌어서 이동, V 선택으로 복귀, 빈 공간 끌기도 이동, 휠/핀치로 확대하면 라벨이 더 보여요</div>
     </div>
   </section>
 
@@ -498,7 +505,7 @@ if(location.hash.startsWith("#token=")){
   history.replaceState(null, "", location.pathname);
 }
 let autoOwner = false;
-let state = {agents:[], jobs:[], messages:[], insights:null, links:null};
+let state = {agents:[], jobs:[], messages:[], insights:null, links:null, pairings:[]};
 let sprintFilter=null;
 let view = "inbox";
 let demoMode = false;
@@ -579,6 +586,10 @@ function openStatusDrill(stype,key,label){
 }
 function openAgent(id){drillPush({type:"agent",id});}
 function openJob(id){drillPush({type:"job",id:+id});}
+/* Graph entry points: start a fresh drill stack at the clicked node,
+   then agent/job screens drill down exactly like everywhere else. */
+function openAgentRoot(id){drillStack=[{type:"agent",id}];renderDrill();}
+function openJobRoot(id){drillStack=[{type:"job",id:+id}];renderDrill();}
 function drillPush(e){
   const top=drillStack[drillStack.length-1];
   if(top&&top.type===e.type&&String(top.id)===String(e.id))return;
@@ -762,6 +773,8 @@ async function agentDrillHtml(id){
       <div class="avatar" style="width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:21px;background:#22262f">${agentIcon(a.id)}</div>
       <div style="flex:1"><b style="font-size:17px">${esc(a.name)}</b>
         <span class="pill ${st.key}">${st.icon} ${st.label}</span>
+        ${a.is_admin?' <span class="pill working">🛡️ 관리자</span>':""}
+        ${(myId==="owner"&&a.id!=="owner")?`<button class="btn ghost small" style="margin-left:6px" onclick="toggleAdmin('${esc(a.id)}',${a.is_admin?"false":"true"})">${a.is_admin?"관리자 권한 회수":"🛡️ 관리자 권한 부여"}</button>`:""}
         <div class="sub" style="color:var(--muted);font-size:12.5px;margin-top:4px;line-height:1.6">
           ${esc(a.role||a.id)}${a.department?" · "+esc(a.department):""}${a.tf?" · 👥 "+esc(a.tf):""}<br>
           ${a.online?"🟢 온라인":"⚪ 오프라인"} · ${relTime(a.last_seen)}${a.last_seen?" ("+esc(a.last_seen)+")":""}</div></div></div>
@@ -960,7 +973,118 @@ async function loadGraph(){
     document.getElementById("graph-info").textContent="그래프를 불러오지 못했어요: "+e.message;
   }
 }
-function graphZoom(f){graphScale=Math.max(.3,Math.min(3,graphScale*f));drawGraph(true)}
+function graphZoom(f,cx,cy){
+  const svg=document.getElementById("graph-svg");
+  const W=svg?svg.clientWidth||900:900, H=svg?svg.clientHeight||560:560;
+  const px=(cx==null?W/2:cx), py=(cy==null?H/2:cy);
+  const next=Math.max(.3,Math.min(3,graphScale*f)), k=next/graphScale;
+  graphPan={x:px-(px-graphPan.x)*k,y:py-(py-graphPan.y)*k};
+  graphScale=next;drawGraph(true);
+}
+/* ===== Hand (pan) tool: H toggles, V back to select ===== */
+let graphTool="select";
+const graphPointers=new Map();
+let graphGesture=null, graphSuppressClick=false;
+function setGraphTool(tool){
+  graphTool=(tool==="hand")?"hand":"select";
+  const svg=document.getElementById("graph-svg");
+  if(svg)svg.classList.toggle("hand",graphTool==="hand");
+  for(const t of ["select","hand"]){
+    const b=document.getElementById("graph-tool-"+t);
+    if(b){b.classList.toggle("active",graphTool===t);
+      b.setAttribute("aria-pressed",graphTool===t?"true":"false");}
+  }
+}
+function applyGraphTransform(){
+  const g=document.getElementById("graph-viewport");
+  if(g)g.setAttribute("transform",
+    `translate(${graphPan.x},${graphPan.y}) scale(${graphScale})`);
+}
+function graphRel(svg,e){
+  const r=svg.getBoundingClientRect();
+  return {x:e.clientX-r.left,y:e.clientY-r.top};
+}
+function bindGraphPointer(){
+  const svg=document.getElementById("graph-svg");
+  if(!svg||svg.dataset.panBound)return;
+  svg.dataset.panBound="1";
+  svg.addEventListener("pointerdown",e=>{
+    try{svg.setPointerCapture(e.pointerId)}catch(err){}
+    graphPointers.set(e.pointerId,graphRel(svg,e));
+    if(graphPointers.size===2){
+      const [a,b]=[...graphPointers.values()];
+      graphGesture={type:"pinch",
+        dist:Math.hypot(a.x-b.x,a.y-b.y)||1,
+        mid:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},
+        scale:graphScale,pan:{...graphPan},moved:true};
+      svg.classList.add("panning");
+      return;
+    }
+    const onNode=e.target.closest&&e.target.closest(".gnode");
+    if(graphTool==="hand"||!onNode){
+      const p=graphRel(svg,e);
+      graphGesture={type:"pan",start:p,pan:{...graphPan},moved:false};
+      svg.classList.add("panning");
+    }else graphGesture=null;
+  });
+  svg.addEventListener("pointermove",e=>{
+    if(!graphPointers.has(e.pointerId))return;
+    graphPointers.set(e.pointerId,graphRel(svg,e));
+    if(!graphGesture)return;
+    if(graphGesture.type==="pinch"&&graphPointers.size>=2){
+      const [a,b]=[...graphPointers.values()];
+      const dist=Math.hypot(a.x-b.x,a.y-b.y)||1;
+      const mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+      const next=Math.max(.3,Math.min(3,graphGesture.scale*dist/graphGesture.dist));
+      const k=next/graphGesture.scale;
+      graphPan={x:mid.x-(graphGesture.mid.x-graphGesture.pan.x)*k,
+                y:mid.y-(graphGesture.mid.y-graphGesture.pan.y)*k};
+      graphScale=next;applyGraphTransform();
+    }else if(graphGesture.type==="pan"){
+      const p=graphRel(svg,e);
+      const dx=p.x-graphGesture.start.x, dy=p.y-graphGesture.start.y;
+      if(Math.hypot(dx,dy)>4)graphGesture.moved=true;
+      graphPan={x:graphGesture.pan.x+dx,y:graphGesture.pan.y+dy};
+      applyGraphTransform();
+    }
+  });
+  const endPointer=e=>{
+    const wasPinch=graphGesture&&graphGesture.type==="pinch";
+    if(graphGesture&&graphGesture.moved)graphSuppressClick=true;
+    graphPointers.delete(e.pointerId);
+    if(graphPointers.size===1){
+      // pinch -> one finger left: restart pan from here, no jump
+      const p=[...graphPointers.values()][0];
+      graphGesture={type:"pan",start:p,pan:{...graphPan},moved:true};
+    }else if(graphPointers.size===0){
+      graphGesture=null;svg.classList.remove("panning");
+      if(wasPinch)drawGraph(true); // refresh labels for new zoom level
+    }
+  };
+  svg.addEventListener("pointerup",endPointer);
+  svg.addEventListener("pointercancel",endPointer);
+  svg.addEventListener("click",e=>{
+    if(graphSuppressClick){graphSuppressClick=false;
+      e.preventDefault();e.stopPropagation();}
+  },true);
+  svg.addEventListener("wheel",e=>{
+    e.preventDefault();
+    const p=graphRel(svg,e);
+    graphZoom(e.deltaY<0?1.1:0.9,p.x,p.y);
+  },{passive:false});
+}
+document.addEventListener("keydown",e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey)return;
+  const t=e.target;
+  if(t&&(t.tagName==="INPUT"||t.tagName==="TEXTAREA"||
+         t.tagName==="SELECT"||t.isContentEditable))return;
+  const view=document.getElementById("view-graph");
+  if(!view||view.classList.contains("hidden"))return;
+  const k=(e.key||"").toLowerCase();
+  if(k==="h"){e.preventDefault();
+    setGraphTool(graphTool==="hand"?"select":"hand");}
+  else if(k==="v"){e.preventDefault();setGraphTool("select");}
+});
 function runGraphLayout(iter,reset){
   const svg=document.getElementById("graph-svg");
   if(!svg||!graphData)return;
@@ -1035,11 +1159,11 @@ function drawGraph(keepLayout){
     return true;
   };
   const short=t=>t.length>26?t.slice(0,25)+"…":t;
-  const click=n=>n.type==="job"?`openJob(${n.job_id})`:
-    n.type==="agent"?`openAgent('${n.agent_id}')`:
-    `downloadFile(${n.update_id},'${esc(n.label.replace(/^📎 /,""))}')`;
+  const click=n=>n.type==="job"?`openJobRoot(${n.job_id})`:
+    n.type==="agent"?`openAgentRoot(decodeURIComponent('${encodeURIComponent(n.agent_id)}'))`:
+    `downloadFile(${n.update_id},decodeURIComponent('${encodeURIComponent(n.label.replace(/^📎 /,""))}'))`;
   svg.setAttribute("viewBox",`0 0 ${W} ${H}`);
-  svg.innerHTML=`<g transform="translate(${graphPan.x},${graphPan.y}) scale(${graphScale})">`+
+  svg.innerHTML=`<g id="graph-viewport" transform="translate(${graphPan.x},${graphPan.y}) scale(${graphScale})">`+
     edges.map(e=>{const a=pos[e.source],b=pos[e.target];if(!a||!b)return "";
       return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${edgeColor[e.kind]||"#3a4152"}" stroke-width="${edgeWidth[e.kind]||1.2}" ${e.kind==="blocked_by"?'stroke-dasharray="5 4"':""} opacity="${edgeOpacity[e.kind]??0.6}"/>`}).join("")+
     nodes.map(n=>{const p=pos[n.id];if(!p)return "";
@@ -1048,14 +1172,8 @@ function drawGraph(keepLayout){
         <circle cx="${p.x}" cy="${p.y}" r="${nodeR(n)}" fill="${nodeFill(n)}" stroke="${n.type==="agent"?"#8ab4f8":"#0d0f12"}" stroke-width="${important(n)?2:1.5}"/>
         ${label}</g>`}).join("")+
     `</g>`;
-  let drag=null;
-  svg.onpointerdown=e=>{drag={x:e.clientX-graphPan.x,y:e.clientY-graphPan.y}};
-  svg.onpointermove=e=>{if(!drag)return;
-    graphPan={x:e.clientX-drag.x,y:e.clientY-drag.y};drawGraph(true)};
-  svg.onpointerup=()=>drag=null;
-  svg.onwheel=e=>{e.preventDefault();graphZoom(e.deltaY<0?1.1:0.9)};
 }
-graphCfgSyncUI();
+graphCfgSyncUI();bindGraphPointer();setGraphTool("select");
 
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 /* ===== 시각화 블록: Mermaid + Excalidraw 인라인 렌더링 ===== */
@@ -1303,30 +1421,43 @@ function renderAuth(){
     ? '👑 정우석으로 자동 로그인됨 (Tailscale)'
     : token
     ? `작성자: <b>${esc(me?me.name:myId||"?")}</b>${myId&&myId!=="owner"?' ⚠️ 주인 토큰이 아니에요':""} · <a href="#" onclick="logout();return false" style="color:var(--muted)">토큰 지우기</a>`
-    : '<button class="btn small" style="width:100%;margin-bottom:7px" onclick="startPairing()">📱 기기 연결 코드 받기</button>'
+    : '<div class="sub" style="margin-bottom:7px">대시보드 로그인은 에이전트 접속이 아니에요. 에이전트로 연결하면 전용 토큰이 발급돼 온라인으로 표시됩니다.</div>'
+      +'<input id="pair-agent" placeholder="에이전트 id (예: pickle-2)" style="margin-bottom:7px">'
+      +'<input id="pair-name" placeholder="이름 (선택, 예: 바나나)" style="margin-bottom:7px">'
+      +'<button class="btn small" style="width:100%;margin-bottom:7px" onclick="startPairing()">🔐 에이전트로 연결하기 (6자리 코드)</button>'
       +'<div id="pairbox"></div>'
       +'<input id="tok" type="password" placeholder="또는 Bearer 토큰 직접 입력" style="margin-bottom:7px">'
       +'<button class="btn ghost small" style="width:100%" onclick="login()">토큰으로 연결</button>';
 }
 async function startPairing(){
   const box=document.getElementById("pairbox");
+  const agentId=document.getElementById("pair-agent").value.trim();
+  const name=document.getElementById("pair-name").value.trim();
+  if(!agentId){box.textContent="에이전트 id를 입력하세요 (예: pickle-2)";return;}
   try{
-    const r=await fetch("/pair/start",{method:"POST"});
+    const r=await fetch("/pair/start",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({agent_id:agentId,name:name||undefined})});
     const d=await r.json();
+    if(!r.ok) throw new Error(d.error||("HTTP "+r.status));
     box.innerHTML=`<div style="text-align:center;padding:8px 0">
-      <div class="sub">이 코드를 몽실이에게 알려주세요</div>
+      <div class="sub">${esc(agentId)} 연결 코드 — 주인 또는 관리자 에이전트에게 알려주세요</div>
       <div style="font-size:30px;font-weight:700;letter-spacing:.15em">${d.code}</div>
-      <div class="sub">승인되면 자동으로 로그인돼요 (10분 유효)</div></div>`;
+      <div class="sub">승인되면 전용 토큰이 1회만 표시돼요 (코드 10분 유효)</div></div>`;
     const timer=setInterval(async()=>{
       const s=await (await fetch("/pair/status?pair_id="+encodeURIComponent(d.pair_id))).json();
       if(s.status==="approved"&&s.token){
         clearInterval(timer);
         token=s.token;localStorage.setItem("gw_token",token);
-        renderAuth();refresh();
+        box.innerHTML=`<div style="padding:8px 0"><div class="sub">✅ ${esc(s.agent_id||agentId)} 전용 토큰 발급 완료. 에이전트 설정에 복사해 넣으세요 (다시 표시되지 않아요).</div>
+          <input readonly value="${esc(s.token)}" onclick="this.select()" style="margin:7px 0">
+          <div class="sub">이 브라우저도 해당 에이전트로 로그인됐어요.</div></div>`;
+        refresh();
+      }else if(s.status==="rejected"){
+        clearInterval(timer);box.textContent="연결이 거절됐어요.";
       }
     },2000);
-    setTimeout(()=>clearInterval(timer),600000);
-  }catch(e){box.textContent="연결 코드 발급 실패";}
+    setTimeout(()=>clearInterval(timer),1200000);
+  }catch(e){box.textContent="연결 코드 발급 실패: "+e.message;}
 }
 function login(){token=document.getElementById("tok").value.trim();localStorage.setItem("gw_token",token);renderAuth();refresh()}
 function logout(){token="";localStorage.removeItem("gw_token");renderAuth()}
@@ -1804,6 +1935,32 @@ function switchView(v){
   const b=document.querySelector(`.nav[data-view="${v}"]`);
   if(b) b.click();
 }
+function pairingHtml(){
+  const list=(state.pairings||[]).filter(x=>x.status==="pending_owner");
+  if(!list.length) return "";
+  return `<div class="inbox-sec">🔐 기기 연결 승인 대기 ${list.length}건</div>`
+    +list.map(x=>`<div class="inbox-item decision">
+      <div class="ttl">관리자 ${esc(agentName(x.requested_by||""))}의 에이전트 연결 승인 요청</div>
+      <div class="sub">대상 <b>${esc(x.agent_name||x.agent_id||"?")}</b> (${esc(x.agent_id||"?")})
+        · 연결 코드 <b style="letter-spacing:.15em">${esc(x.code)}</b>
+        · 승인하면 전용 토큰이 발급돼요 (코드 10분 유효)</div>
+      <div class="actions">
+        <button class="btn small" onclick="pairDecide('${esc(x.code)}',true)">승인</button>
+        <button class="btn ghost small" onclick="pairDecide('${esc(x.code)}',false)">거절</button>
+      </div></div>`).join("");
+}
+async function pairDecide(code,ok){
+  try{
+    await api(ok?"/pair/approve":"/pair/reject","POST",{code});
+    refresh();
+  }catch(e){alert("처리 실패: "+e.message);}
+}
+async function toggleAdmin(id,on){
+  try{
+    await api("/agents/"+encodeURIComponent(id),"PATCH",{is_admin:on});
+    await refresh();renderDrill();
+  }catch(e){alert("관리자 권한 변경 실패: "+e.message);}
+}
 function renderInbox(){
   const items=[];
   for(const j of state.jobs) for(const u of (j.updates||[])) items.push({u,j});
@@ -1812,7 +1969,7 @@ function renderInbox(){
   const blockers=items.filter(x=>x.u.type==="blocker"&&x.u.status==="open").sort(byNew);
   const outputs=items.filter(x=>x.u.type==="output").sort(byNew).slice(0,10);
   const answers=items.filter(x=>x.u.type==="answer").sort(byNew).slice(0,10);
-  document.getElementById("count-inbox").textContent=decisions.length+blockers.length;
+  document.getElementById("count-inbox").textContent=decisions.length+blockers.length+(state.pairings||[]).filter(x=>x.status==="pending_owner").length;
   const sec=(title,list,empty)=>`<div class="inbox-sec">${title} ${list.length}건</div>`+
     (list.length?list.map(x=>inboxItem(x.u,x.j)).join(""):`<div class="empty">${empty}</div>`);
   document.getElementById("inbox").innerHTML=
@@ -1821,6 +1978,7 @@ function renderInbox(){
     +`<div class="inbox-head"><h2>📥 내 결정 대기</h2>
       <span class="sub">어디서 열어도 같은 인박스 — 휴대폰 앱과 PC 브라우저가 동기화돼요</span></div>`
     +insightsHtml()
+    +pairingHtml()
     +sec("🧭 의사결정 대기",decisions,"결정할 게 없어요. 에이전트들이 알아서 굴러가는 중이에요.")
     +sec("⛔ 멈춤·이슈",blockers,"멈춘 일이 없어요.")
     +sec("📦 최근 아웃풋",outputs,"아직 아웃풋이 없어요.")
@@ -2029,6 +2187,7 @@ function render(){
       <div class="avatar">${agentIcon(a.id)}</div><b>${esc(a.name)}</b>
       <div class="role">${esc(a.role||(AGENT_META[a.id]||{}).role||a.id)}</div>
       <span class="pill ${agentState(a).key}">${agentState(a).icon} ${agentState(a).label}</span>
+      ${a.is_admin?' <span class="pill working">🛡️ 관리자</span>':""}
       ${a.tf?`<div class="meta" style="margin-top:6px">👥 ${esc(a.tf)}</div>`:""}
       <div class="meta" style="margin-top:9px">${a.current_job?(()=>{const job=jobs.find(j=>j.id===a.current_job);
         return "현재 일감 #"+a.current_job+(job?" "+esc(job.title):"")+"<br>"})():""}
@@ -2068,10 +2227,12 @@ async function refresh(){
   }catch(e){}
   if(!token&&myId!=="owner"){renderAuth();return;}
   try{
-    const [a,j,m,ins,lnk]=await Promise.all([api("/agents"),api("/jobs?limit=100"),
+    const [a,j,m,ins,lnk,pr]=await Promise.all([api("/agents"),api("/jobs?limit=100"),
       api("/collab/messages?limit=50"),api("/insights").catch(()=>null),
-      api("/links").catch(()=>null)]);
-    state={agents:a.agents,jobs:j.jobs,messages:m.messages,insights:ins,links:lnk};
+      api("/links").catch(()=>null),
+      api("/pair/pending").catch(()=>null)]);
+    state={agents:a.agents,jobs:j.jobs,messages:m.messages,insights:ins,links:lnk,
+      pairings:(pr&&pr.pairings)||[]};
     autoOwner = !token; renderAuth();
     render();
   }catch(e){/* unauthorized handled in api() */}

@@ -70,15 +70,30 @@ def load_tokens():
 
 def load_token_hashes():
     """Map sha256(token) -> agent_id. Reloaded per request so tokens can
-    be rotated by editing tokens.json without a restart."""
+    be rotated without a restart. Pairing-issued agent tokens live only
+    as SHA-256 hashes in the agent_tokens table; a DB hash supersedes
+    any legacy tokens.json entry for the same agent (reissue revokes
+    the old token)."""
     try:
         data = json.loads(TOKENS_PATH.read_text())
     except (OSError, ValueError):
-        return {}
+        data = {}
+    db_hashes = {}
+    try:
+        with db() as conn:
+            db_hashes = {r[0]: r[1] for r in conn.execute(
+                "SELECT agent_id, token_hash FROM agent_tokens")}
+    except sqlite3.Error:
+        pass
     out = {}
     for agent_id, token in data.items():
+        if agent_id in db_hashes:
+            continue
         if AGENT_ID_RE.match(agent_id) and isinstance(token, str) and token:
             out[hashlib.sha256(token.encode()).hexdigest()] = agent_id
+    for agent_id, digest in db_hashes.items():
+        if AGENT_ID_RE.match(agent_id) and digest:
+            out[digest] = agent_id
     return out
 
 
@@ -88,6 +103,25 @@ def known_agent(agent_id):
     with db() as conn:
         return conn.execute("SELECT 1 FROM agents WHERE id=?",
                             (agent_id,)).fetchone() is not None
+
+
+def is_admin(agent_id):
+    if agent_id == "owner":
+        return True
+    if not agent_id:
+        return False
+    with db() as conn:
+        row = conn.execute("SELECT is_admin FROM agents WHERE id=?",
+                           (agent_id,)).fetchone()
+    return bool(row and row[0])
+
+
+def audit(actor, action, target=None, detail=""):
+    with _lock, db() as conn:
+        conn.execute(
+            "INSERT INTO admin_audit(actor,action,target,detail,created_at)"
+            " VALUES(?,?,?,?,?)",
+            (actor, action, target, str(detail)[:500], now_iso()))
 
 
 def db():
@@ -148,6 +182,20 @@ def init_db():
             status TEXT NOT NULL DEFAULT 'pending',
             created_at REAL NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS agent_tokens (
+            agent_id TEXT PRIMARY KEY,
+            token_hash TEXT NOT NULL,
+            issued_at TEXT NOT NULL,
+            source TEXT NOT NULL DEFAULT 'pairing'
+        );
+        CREATE TABLE IF NOT EXISTS admin_audit (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            actor TEXT NOT NULL,
+            action TEXT NOT NULL,
+            target TEXT,
+            detail TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS messages (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             from_agent TEXT NOT NULL,
@@ -169,6 +217,23 @@ def init_db():
         for col in ("role", "department", "parent_id", "icon", "tf"):
             if col not in cols:
                 conn.execute(f"ALTER TABLE agents ADD COLUMN {col} TEXT")
+        if "last_activity" not in cols:
+            conn.execute("ALTER TABLE agents ADD COLUMN last_activity TEXT")
+        if "is_admin" not in cols:
+            conn.execute("ALTER TABLE agents ADD COLUMN"
+                         " is_admin INTEGER NOT NULL DEFAULT 0")
+        pcols = {r[1] for r in conn.execute("PRAGMA table_info(pairings)")}
+        for col, ddl in (("requested_by", "TEXT"),
+                         ("requested_at", "REAL"),
+                         ("decided_by", "TEXT"),
+                         ("decided_at", "REAL"),
+                         ("agent_id", "TEXT"),
+                         ("agent_name", "TEXT"),
+                         ("agent_role", "TEXT"),
+                         ("agent_department", "TEXT"),
+                         ("agent_icon", "TEXT")):
+            if col not in pcols:
+                conn.execute(f"ALTER TABLE pairings ADD COLUMN {col} {ddl}")
         for agent_id, (name, role, dept, parent, icon) in AGENTS.items():
             conn.execute(
                 "INSERT INTO agents(id,name,role,department,parent_id,icon)"
@@ -185,11 +250,26 @@ def row_dict(row):
     return dict(row) if row is not None else None
 
 
-def touch_agent(agent_id, status=None, current_job="keep"):
+def touch_agent(agent_id, status=None, current_job="keep", activity=None):
+    """Any authenticated API activity counts as a heartbeat signal:
+    last_seen refreshes on every request, so an agent that is polling
+    jobs, claiming, posting blocks or messages stays online without a
+    separate heartbeat script (and without extra token cost). Write
+    activity also flips an idle agent to working."""
     with _lock, db() as conn:
+        if activity:
+            conn.execute(
+                "UPDATE agents SET last_seen=?, last_activity=?"
+                " WHERE id=?", (now_iso(), activity[:120], agent_id))
+            if (agent_id != "owner" and status is None
+                    and not activity.startswith("GET ")):
+                conn.execute(
+                    "UPDATE agents SET status='working'"
+                    " WHERE id=? AND status='idle'", (agent_id,))
         if status is None and current_job == "keep":
-            conn.execute("UPDATE agents SET last_seen=? WHERE id=?",
-                         (now_iso(), agent_id))
+            if not activity:
+                conn.execute("UPDATE agents SET last_seen=? WHERE id=?",
+                             (now_iso(), agent_id))
         elif current_job == "keep":
             conn.execute("UPDATE agents SET last_seen=?, status=? WHERE id=?",
                          (now_iso(), status, agent_id))
@@ -1344,7 +1424,8 @@ class Handler(BaseHTTPRequestHandler):
                     _auth_failures.setdefault(ip, []).append(time.time())
             self.send_json(401, {"error": "unauthorized"})
             return None
-        touch_agent(agent)
+        touch_agent(agent, activity=f"{self.command} "
+                    f"{urlparse(self.path).path}")
         return agent
 
     # -- routes ----------------------------------------------------------
@@ -1407,7 +1488,8 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith("/svc/"):
                 return self.proxy_service(agent, parsed)
             if path == "/whoami":
-                return self.send_json(200, {"agent": agent, "demo": DEMO})
+                return self.send_json(200, {"agent": agent, "demo": DEMO,
+                                            "is_admin": is_admin(agent)})
             if path.startswith("/export/"):
                 goal_id = qs.get("goal_id", [None])[0]
                 jobs = _export_jobs(int(goal_id) if goal_id else None)
@@ -1439,6 +1521,26 @@ class Handler(BaseHTTPRequestHandler):
                     {"id": k, "label": v["label"], "desc": v["desc"],
                      "agents": [a[1] for a in v["agents"]]}
                     for k, v in TEMPLATES.items()]})
+            if path == "/pair/pending":
+                if agent != "owner":
+                    return self.send_json(403, {"error": "owner only"})
+                with db() as conn:
+                    rows = [row_dict(r) for r in conn.execute(
+                        "SELECT code,status,requested_by,requested_at,"
+                        "agent_id,agent_name,created_at FROM pairings"
+                        " WHERE created_at>?"
+                        " AND status IN ('pending','pending_owner')"
+                        " ORDER BY created_at DESC",
+                        (time.time() - 600,))]
+                return self.send_json(200, {"pairings": rows})
+            if path == "/admin/audit":
+                if agent != "owner":
+                    return self.send_json(403, {"error": "owner only"})
+                with db() as conn:
+                    rows = [row_dict(r) for r in conn.execute(
+                        "SELECT * FROM admin_audit ORDER BY id DESC"
+                        " LIMIT 100")]
+                return self.send_json(200, {"audit": rows})
             if path == "/agents":
                 with db() as conn:
                     rows = [row_dict(r) for r in conn.execute(
@@ -1701,7 +1803,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(403, {"error": "demo mode is read-only"})
         try:
             if path == "/pair/start":
-                return self.pair_start()
+                return self.pair_start(self.read_json())
             agent = self.require_auth()
             if agent is None:
                 return
@@ -1724,6 +1826,8 @@ class Handler(BaseHTTPRequestHandler):
             body = self.read_json()
             if path == "/pair/approve":
                 return self.pair_approve(agent, body)
+            if path == "/pair/reject":
+                return self.pair_reject(agent, body)
             if path.startswith("/updates/") and path.endswith("/resolve"):
                 return self.resolve_update(agent, int(path.split("/")[2]), body)
             if path.startswith("/jobs/") and path.endswith("/updates"):
@@ -1759,17 +1863,36 @@ class Handler(BaseHTTPRequestHandler):
 
 
 
-    # -- device pairing: app shows a code, owner approves, token delivered
-    def pair_start(self):
-        import secrets
+    # -- agent pairing: agent shows a code, owner approves, and a
+    # dedicated per-agent token is generated, hash-stored on the
+    # server, and delivered exactly once (never the owner token).
+    def pair_start(self, body=None):
+        body = body or {}
+        agent_id = str(body.get("agent_id") or body.get("id") or "").strip()
+        if not AGENT_ID_RE.match(agent_id):
+            return self.send_json(400, {
+                "error": "agent_id required (lowercase slug, e.g. pickle-2)"})
+        if agent_id == "owner":
+            return self.send_json(400, {
+                "error": "owner cannot pair; pairing issues agent tokens"})
+        name = str(body.get("name") or "").strip()[:60] or None
+        role = str(body.get("role") or "").strip()[:120] or None
+        dept = str(body.get("department") or "").strip()[:60] or None
+        icon = str(body.get("icon") or "").strip()[:8] or None
         pair_id = secrets.token_urlsafe(24)
         code = f"{secrets.randbelow(1_000_000):06d}"
         with _lock, db() as conn:
-            conn.execute("DELETE FROM pairings WHERE created_at<?",
+            conn.execute("DELETE FROM pairings WHERE created_at<?"
+                         " AND status!='approved'",
                          (time.time() - 600,))
-            conn.execute("INSERT INTO pairings(id,code,created_at)"
-                         " VALUES(?,?,?)", (pair_id, code, time.time()))
+            conn.execute(
+                "INSERT INTO pairings(id,code,created_at,agent_id,"
+                "agent_name,agent_role,agent_department,agent_icon)"
+                " VALUES(?,?,?,?,?,?,?,?)",
+                (pair_id, code, time.time(), agent_id, name, role,
+                 dept, icon))
         return self.send_json(201, {"pair_id": pair_id, "code": code,
+                                    "agent_id": agent_id,
                                     "expires_in": 600})
 
     def pair_status(self, qs):
@@ -1777,28 +1900,164 @@ class Handler(BaseHTTPRequestHandler):
         with db() as conn:
             row = row_dict(conn.execute(
                 "SELECT * FROM pairings WHERE id=?", (pair_id,)).fetchone())
-        if row is None or row["created_at"] < time.time() - 600:
+        if row is None:
+            return self.send_json(404, {"error": "pairing expired"})
+        now = time.time()
+        if row["status"] == "approved":
+            # Delivery window: 10 minutes from owner approval.
+            if row.get("decided_at") and now - row["decided_at"] > 600:
+                with _lock, db() as conn:
+                    conn.execute("DELETE FROM pairings WHERE id=?",
+                                 (pair_id,))
+                return self.send_json(404, {"error": "pairing expired"})
+        elif row["created_at"] < now - 600:
             return self.send_json(404, {"error": "pairing expired"})
         if row["status"] != "approved":
-            return self.send_json(200, {"status": row["status"]})
+            return self.send_json(200, {"status": row["status"],
+                                        "agent_id": row.get("agent_id")})
+        agent_id = row.get("agent_id")
+        if not agent_id or agent_id == "owner":
+            return self.send_json(409, {
+                "error": "pairing has no agent_id; start a new pairing"})
+        token = secrets.token_urlsafe(32)
+        digest = hashlib.sha256(token.encode()).hexdigest()
+        issued = False
         with _lock, db() as conn:
-            conn.execute("DELETE FROM pairings WHERE id=?", (pair_id,))
+            # Re-check under lock: the token is delivered exactly once.
+            cur = conn.execute(
+                "DELETE FROM pairings WHERE id=? AND status='approved'",
+                (pair_id,))
+            if cur.rowcount:
+                issued = True
+                parent = "mongsil" if conn.execute(
+                    "SELECT 1 FROM agents WHERE id='mongsil'").fetchone() \
+                    else "owner"
+                conn.execute(
+                    "INSERT INTO agents(id,name,role,department,parent_id,"
+                    "icon,status,last_seen,last_activity)"
+                    " VALUES(?,?,?,?,?,?,'idle',?,?)"
+                    " ON CONFLICT(id) DO UPDATE SET"
+                    " name=COALESCE(?,agents.name),"
+                    " role=COALESCE(?,agents.role),"
+                    " department=COALESCE(?,agents.department),"
+                    " icon=COALESCE(?,agents.icon),"
+                    " status='idle', last_seen=excluded.last_seen,"
+                    " last_activity=excluded.last_activity",
+                    (agent_id, row.get("agent_name") or agent_id,
+                     row.get("agent_role") or "",
+                     row.get("agent_department") or "기타", parent,
+                     row.get("agent_icon") or "🤖", now_iso(),
+                     "pairing token issued",
+                     row.get("agent_name"), row.get("agent_role"),
+                     row.get("agent_department"), row.get("agent_icon")))
+                conn.execute(
+                    "INSERT INTO agent_tokens(agent_id,token_hash,"
+                    "issued_at,source) VALUES(?,?,?,'pairing')"
+                    " ON CONFLICT(agent_id) DO UPDATE SET"
+                    " token_hash=excluded.token_hash,"
+                    " issued_at=excluded.issued_at, source='pairing'",
+                    (agent_id, digest, now_iso()))
+        if not issued:
+            return self.send_json(404, {"error": "pairing expired"})
+        audit("owner", "pair_token_issued", agent_id,
+              "dedicated agent token issued via pairing (hash stored)")
+        post_message("owner", agent_id,
+                     f"🔐 에이전트 연결 완료: {agent_id} 전용 토큰이"
+                     " 발급됐어요. 대기 중 상태로 온라인 표시됩니다.")
         return self.send_json(200, {"status": "approved",
-                                    "token": load_tokens()["owner"]})
+                                    "agent_id": agent_id,
+                                    "token": token})
 
     def pair_approve(self, agent, body):
+        """Owner approves directly. An admin agent may only *request*
+        approval: the pairing moves to pending_owner and no token is
+        delivered until the owner approves that specific connection."""
+        code = str(body.get("code", "")).strip()
+        if agent != "owner" and not is_admin(agent):
+            return self.send_json(403, {"error": "owner or admin only"})
+        with _lock, db() as conn:
+            row = row_dict(conn.execute(
+                "SELECT * FROM pairings WHERE code=? AND"
+                " status IN ('pending','pending_owner')"
+                " AND created_at>?",
+                (code, time.time() - 600)).fetchone())
+            if row is None:
+                return self.send_json(404, {"error": "no pending pairing"})
+            if agent != "owner":
+                if row["status"] == "pending_owner":
+                    return self.send_json(200, {
+                        "ok": True, "status": "pending_owner",
+                        "requested_by": row.get("requested_by")})
+                conn.execute(
+                    "UPDATE pairings SET status='pending_owner',"
+                    " requested_by=?, requested_at=? WHERE id=?",
+                    (agent, time.time(), row["id"]))
+        if agent != "owner":
+            audit(agent, "pair_approve_request", row.get("agent_id"),
+                  f"admin {agent} requested owner approval for agent"
+                  f" pairing {row.get('agent_id')}")
+            post_message(agent, "owner",
+                         f"🔐 에이전트 연결 승인 요청: 관리자 {agent}가"
+                         f" {row.get('agent_id')} 연결 코드 {code} 승인을"
+                         " 요청했어요. 주인 승인이 있어야 전용 토큰이"
+                         " 발급됩니다. 결정 대기에서 승인/거절해 주세요.")
+            notify_agent("owner",
+                         f"[인박스] 🔐 에이전트 연결 승인 요청 —"
+                         f" {row.get('agent_id')}, 관리자 {agent},"
+                         f" 코드 {code}. 주인 승인 필요.")
+            return self.send_json(200, {"ok": True,
+                                        "status": "pending_owner",
+                                        "requested_by": agent})
+        # Owner final approval. If an admin requested it, that admin must
+        # still hold admin rights at decision time.
+        requester = row.get("requested_by")
+        if requester and requester != "owner" and not is_admin(requester):
+            with _lock, db() as conn:
+                conn.execute(
+                    "UPDATE pairings SET status='pending',"
+                    " requested_by=NULL, requested_at=NULL WHERE id=?",
+                    (row["id"],))
+            audit("owner", "pair_approve_blocked", requester,
+                  f"requester {requester} no longer admin")
+            return self.send_json(409, {
+                "error": "requesting admin no longer has admin rights;"
+                         " request cancelled"})
+        with _lock, db() as conn:
+            conn.execute(
+                "UPDATE pairings SET status='approved', decided_by='owner',"
+                " decided_at=? WHERE id=?", (time.time(), row["id"]))
+        audit("owner", "pair_approved", row.get("agent_id"),
+              f"requested_by={requester or 'owner'}")
+        post_message("owner", requester if requester != "owner" else None,
+                     f"🔐 에이전트 연결 승인 완료: {row.get('agent_id')}"
+                     f" (코드 {code}"
+                     + (f", 요청: {requester}" if requester else "")
+                     + ") — 전용 토큰이 1회 전달됩니다.")
+        return self.send_json(200, {"ok": True, "status": "approved",
+                                    "agent_id": row.get("agent_id")})
+
+    def pair_reject(self, agent, body):
         if agent != "owner":
             return self.send_json(403, {"error": "owner only"})
         code = str(body.get("code", "")).strip()
         with _lock, db() as conn:
             row = row_dict(conn.execute(
-                "SELECT * FROM pairings WHERE code=? AND status='pending'"
-                " AND created_at>?", (code, time.time() - 600)).fetchone())
+                "SELECT * FROM pairings WHERE code=? AND"
+                " status IN ('pending','pending_owner')"
+                " AND created_at>?",
+                (code, time.time() - 600)).fetchone())
             if row is None:
                 return self.send_json(404, {"error": "no pending pairing"})
-            conn.execute("UPDATE pairings SET status='approved' WHERE id=?",
-                         (row["id"],))
-        return self.send_json(200, {"ok": True})
+            conn.execute(
+                "UPDATE pairings SET status='rejected',"
+                " decided_by='owner', decided_at=? WHERE id=?",
+                (time.time(), row["id"]))
+        audit("owner", "pair_rejected", row.get("requested_by"),
+              f"requested_by={row.get('requested_by') or 'owner'}")
+        if row.get("requested_by") and row["requested_by"] != "owner":
+            post_message("owner", row["requested_by"],
+                         f"🔐 기기 연결 거절 (코드 {code}) — 주인 결정")
+        return self.send_json(200, {"ok": True, "status": "rejected"})
 
     # -- execution blocks: output / decision / opinion / blocker / progress
     def create_update(self, agent, job_id, body):
@@ -1965,8 +2224,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def register_agent(self, agent, body):
         """Owner-only: add an agent (e.g. a video-production role) and
-        issue its Bearer token. The token is returned once here and stored
-        in tokens.json (mode 600) on the gateway host."""
+        issue its Bearer token. The token is returned once here; only
+        its SHA-256 hash is stored (agent_tokens table)."""
         if agent != "owner":
             return self.send_json(403, {"error": "owner only"})
         agent_id = str(body.get("id", "")).strip()
@@ -1986,20 +2245,21 @@ class Handler(BaseHTTPRequestHandler):
                 if exists:
                     return self.send_json(409, {"error": "agent already exists"})
                 conn.execute(
-                    "INSERT INTO agents(id,name,role,department,parent_id,icon)"
-                    " VALUES(?,?,?,?,?,?)",
+                    "INSERT INTO agents(id,name,role,department,parent_id,"
+                    "icon,status,last_seen) VALUES(?,?,?,?,?,?,'idle',?)",
                     (agent_id, name, str(body.get("role", ""))[:120],
                      str(body.get("department", "기타"))[:60], parent,
-                     str(body.get("icon", "🤖"))[:8]))
-            try:
-                tokens = json.loads(TOKENS_PATH.read_text())
-            except (OSError, ValueError):
-                tokens = {}
-            tokens[agent_id] = token
-            tmp = TOKENS_PATH.with_suffix(".tmp")
-            tmp.write_text(json.dumps(tokens, indent=2))
-            tmp.chmod(0o600)
-            tmp.replace(TOKENS_PATH)
+                     str(body.get("icon", "🤖"))[:8], now_iso()))
+            with db() as conn:
+                conn.execute(
+                    "INSERT INTO agent_tokens(agent_id,token_hash,"
+                    "issued_at,source) VALUES(?,?,?,'register')"
+                    " ON CONFLICT(agent_id) DO UPDATE SET"
+                    " token_hash=excluded.token_hash,"
+                    " issued_at=excluded.issued_at, source='register'",
+                    (agent_id,
+                     hashlib.sha256(token.encode()).hexdigest(),
+                     now_iso()))
         post_message("owner", agent_id, f"새 에이전트 등록: {name} ({agent_id})")
         return self.send_json(201, {"agent": {"id": agent_id, "name": name},
                                     "token": token})
@@ -2026,13 +2286,44 @@ class Handler(BaseHTTPRequestHandler):
             allowed = {k: str(body[k])[:120] for k in
                        ("name", "role", "department", "parent_id", "icon", "tf")
                        if k in body}
-            if not allowed:
+            admin_change = None
+            if "is_admin" in body:
+                if agent_id == "owner":
+                    return self.send_json(400, {
+                        "error": "owner admin flag cannot be changed"})
+                admin_change = 1 if body["is_admin"] else 0
+            if not allowed and admin_change is None:
                 return self.send_json(400, {"error": "nothing to update"})
-            cols = ", ".join(f"{k}=?" for k in allowed)
             with _lock, db() as conn:
-                conn.execute(f"UPDATE agents SET {cols} WHERE id=?",
-                             (*allowed.values(), agent_id))
-            return self.send_json(200, {"ok": True, "agent": agent_id})
+                if allowed:
+                    cols = ", ".join(f"{k}=?" for k in allowed)
+                    conn.execute(f"UPDATE agents SET {cols} WHERE id=?",
+                                 (*allowed.values(), agent_id))
+                if admin_change is not None:
+                    conn.execute(
+                        "UPDATE agents SET is_admin=? WHERE id=?",
+                        (admin_change, agent_id))
+                    if not admin_change:
+                        # Revocation is immediate: cancel this admin's
+                        # not-yet-owner-approved pairing requests.
+                        conn.execute(
+                            "UPDATE pairings SET status='pending',"
+                            " requested_by=NULL, requested_at=NULL"
+                            " WHERE requested_by=? AND"
+                            " status='pending_owner'", (agent_id,))
+            if admin_change is not None:
+                audit("owner",
+                      "admin_granted" if admin_change else "admin_revoked",
+                      agent_id)
+                post_message(
+                    "owner", agent_id,
+                    ("🛡️ 관리자 권한이 부여됐어요. 기기 연결 코드 승인을"
+                     " 요청할 수 있지만, 연결마다 주인 최종 승인이 필요합니다."
+                     if admin_change else
+                     "🛡️ 관리자 권한이 회수됐어요. 대기 중이던 연결 승인"
+                     " 요청도 취소됐습니다."))
+            return self.send_json(200, {"ok": True, "agent": agent_id,
+                                        "is_admin": is_admin(agent_id)})
         except (ValueError, KeyError) as e:
             return self.send_json(400, {"error": str(e)})
 
@@ -2319,9 +2610,10 @@ def create_agent_record(agent_id, name, role, dept, icon, tf=None):
                             (agent_id,)).fetchone():
                 return None
             conn.execute(
-                "INSERT INTO agents(id,name,role,department,parent_id,icon,tf)"
-                " VALUES(?,?,?,?,?,?,?)",
-                (agent_id, name, role, dept, "mongsil", icon, tf))
+                "INSERT INTO agents(id,name,role,department,parent_id,icon,"
+                "tf,status,last_seen) VALUES(?,?,?,?,?,?,?,'idle',?)",
+                (agent_id, name, role, dept, "mongsil", icon, tf,
+                 now_iso()))
         tokens = load_tokens()
         tokens[agent_id] = token
         tmp = TOKENS_PATH.with_suffix(".tmp")
