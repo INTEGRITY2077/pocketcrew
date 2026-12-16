@@ -1,0 +1,18 @@
+services:
+  gateway:
+    build: .
+    container_name: pocketcrew
+    restart: unless-stopped
+    ports:
+      # Localhost only by default. For anywhere control, front it with
+      # Tailscale (private) or a Cloudflare Tunnel (public) — see README.
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - gateway-data:/data
+    environment:
+      # GW_DEMO: "1"            # read-only demo with sample data
+      # GW_NOTIFY_WEBHOOK: ""   # Discord/Slack webhook for decision/blocker alerts
+      GW_OWNER_CIDRS: "100.64.0.0/10"
+
+volumes:
+  gateway-data:

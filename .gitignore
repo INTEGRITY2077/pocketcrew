@@ -1,0 +1,14 @@
+tokens.json
+gateway.db
+gateway.db-*
+backups/
+files/
+__pycache__/
+*.pyc
+android/build/
+android/*.apk
+android/*.idsig
+android/keystore.jks
+android/keystore.pass
+*.db
+.env
