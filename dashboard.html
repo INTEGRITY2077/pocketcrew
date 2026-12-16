@@ -283,6 +283,14 @@ a.wiki.agent{color:#8ab4f8;border-bottom-color:#3a5f9e}
 .cmd-result{font-size:13px;margin-top:8px;line-height:1.6}
 .cmd-result a{color:var(--accent);cursor:pointer;text-decoration:underline}
 @media(max-width:640px){.cmd-panel{padding:12px}.cmd-modes .btn{flex:1}}
+.fb-panel{border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:14px;background:var(--panel2)}
+.fb-panel h3{margin:0 0 10px}
+.fb-panel textarea{width:100%;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:9px 11px;font-size:14px;margin-bottom:8px}
+.fb-quick{display:flex;gap:8px;flex-wrap:wrap}
+.fb-history{margin-top:10px}
+.fb-history .msg{border-top:1px dashed var(--line);padding:8px 2px}
+.fb-result{font-size:13px;margin-top:8px;line-height:1.6}
+@media(max-width:640px){.fb-panel{padding:12px}.fb-quick .btn{flex:1 1 40%}}
 
 </style>
 </head>
@@ -739,6 +747,54 @@ async function agentDrillHtml(id){
     ${blocked.length?sec("⛔ 막힘·오류",blocked,""):''}
     ${sec("✅ 최근 완료",done,"최근 완료한 업무가 없어요")}`;
 }
+
+/* ===== 일감별 피드백 패널 (드릴 상세) ===== */
+function jobFeedbackPanel(j){
+  const assignee=state.agents.find(a=>a.id===j.to_agent);
+  const sj=state.jobs.find(x=>x.id===j.id);
+  const legacy=((sj&&sj.feedback)||[])
+    .filter(m=>/\[(피드백|수정 요청|질문|쪼개기 요청|답변|승인|보류)\]/.test(m.body))
+    .map(m=>({agent:m.from_agent,created_at:m.created_at,
+      text:m.body.replace(/^일감 #\d+ /,"")}));
+  const blocks=(j.updates||[]).filter(u=>u.type==="feedback")
+    .map(u=>({agent:u.agent,created_at:u.created_at,
+      text:(u.title?u.title+" — ":"")+(u.body||"")}));
+  const hist=[...legacy,...blocks]
+    .sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));
+  return `<div class="fb-panel" id="fb-panel">
+    <h3>💬 이 일감에 피드백 주기</h3>
+    ${assignee&&!assignee.online?`<div class="cmd-offline">⚪ 담당 ${esc(assignee.name)}은(는) 지금 오프라인이에요. 피드백은 일감에 기록되고, 다음 접속 때 협업방 알림으로 전달됩니다.</div>`:""}
+    <textarea id="job-fb-body" rows="3" placeholder="${esc(agentName(j.to_agent))}에게 이 일감에 대해 피드백을 적어주세요"></textarea>
+    <div class="fb-quick">
+      <button class="btn small" onclick="sendJobFeedback(${j.id},'comment')">💬 피드백 보내기</button>
+      <button class="btn ghost small" onclick="sendJobFeedback(${j.id},'approve')">✅ 승인</button>
+      <button class="btn ghost small" onclick="sendJobFeedback(${j.id},'changes')">🔧 수정 요청</button>
+      <button class="btn ghost small" onclick="sendJobFeedback(${j.id},'hold')">⏸ 보류</button>
+    </div>
+    <div class="fb-result" id="job-fb-result"></div>
+    ${hist.length?`<div class="fb-history"><h3>피드백 히스토리 (${hist.length})</h3>${
+      hist.map(m=>`<div class="msg"><b>${agentIcon(m.agent)} ${esc(agentName(m.agent))}</b>
+        <span class="sub">${esc(m.created_at||"")}</span>
+        <div class="body">${rich(m.text)}</div></div>`).join("")}</div>`
+      :'<div class="empty" style="margin-top:8px">아직 이 일감에 달린 피드백이 없어요</div>'}
+  </div>`;
+}
+async function sendJobFeedback(id,kind){
+  const el=document.getElementById("job-fb-body");
+  const text=(el?el.value:"").trim();
+  const titles={comment:"피드백",approve:"✅ 승인",changes:"🔧 수정 요청",hold:"⏸ 보류"};
+  const result=document.getElementById("job-fb-result");
+  if(kind==="comment"&&!text){
+    if(result)result.textContent="⚠️ 피드백 내용을 입력해 주세요.";return;}
+  try{
+    const r=await api(`/jobs/${id}/updates`,"POST",
+      {type:"feedback",title:titles[kind],body:text});
+    await refresh();await renderDrill();
+    const el2=document.getElementById("job-fb-result");
+    if(el2)el2.textContent=`✅ 피드백을 일감 #${id}에 기록하고 담당자에게 협업방으로 알렸어요 (블록 #${r.update_id}). 상태 변경은 담당자가 반영합니다.`;
+  }catch(e){
+    if(result)result.textContent="❌ 전송 실패: "+e.message;}
+}
 async function jobDrillHtml(id){
   const [jr,br]=await Promise.all([api("/jobs/"+id),
     api("/jobs/"+id+"/backlinks").catch(()=>null)]);
@@ -777,6 +833,7 @@ async function jobDrillHtml(id){
       <h4>↗ 이 일감에서 나가는 링크 (${out.length})</h4>
       ${out.length?out.map(l=>`<div class="backlink-item">${esc(l.raw||"")} <span class="sub">→ ${l.target.type==="missing"?"아직 없는 노트":esc(l.target.title||"")}</span></div>`).join(""):'<div class="empty">나가는 링크가 없어요</div>'}
     </div>
+    ${jobFeedbackPanel(j)}
     ${updatesSection(j)}`;
 }
 async function renderDrill(){
@@ -1354,13 +1411,13 @@ function goalDetail(g){
 const fbDrafts={};
 
 const UPDATE_LABEL={output:"📦 아웃풋",decision:"🧭 의사결정",opinion:"💡 의견·권장안",
-  blocker:"⛔ 멈춘 이유·이슈",progress:"📈 진행 상황",answer:"💬 답변"};
+  blocker:"⛔ 멈춘 이유·이슈",progress:"📈 진행 상황",answer:"💬 답변",feedback:"💬 피드백"};
 function updatesSection(j){
   const ups=j.updates||[];
   const open=ups.filter(u=>u.status==="open"&&["decision","blocker"].includes(u.type));
   const list=ups.map(u=>`<div class="block ${u.type}">
     <b>${UPDATE_LABEL[u.type]||u.type}</b> ${esc(u.title||"")}
-    <span class="sub">${esc(agentName(u.agent))} · ${u.status==="open"?"열림":esc(u.status)}</span>
+    <span class="sub">${esc(agentName(u.agent))} · ${esc(u.created_at||"")} · ${u.status==="open"?"열림":esc(u.status)}</span>
     ${u.body?`<div class="body">${rich(u.body)}</div>`:""}
     ${u.url?`<div><a href="${esc(fixLocalUrl(u.url))}" onclick="event.preventDefault();openLocal('${esc(u.url)}')">🔗 ${esc(u.url)}</a></div>`:""}
     ${u.file_name?`<div><button class="btn ghost small" onclick="downloadFile(${u.id},'${esc(u.file_name)}')">⬇️ ${esc(u.file_name)} 다운로드</button>${/\.(excalidraw|mmd|mermaid)$/i.test(u.file_name)?`<div class="vizbox"><div class="vizhead"><span>${/\.excalidraw$/i.test(u.file_name)?"✏️ 엑스컬리드로우 미리보기":"🧜 머메이드 미리보기"} · ${esc(u.file_name)}</span></div><div class="vizbody vizfile" id="vizfile-${u.id}" data-uid="${u.id}" data-name="${esc(u.file_name)}"><div class="vizloading">그리는 중…</div></div></div>`:""}</div>`:""}

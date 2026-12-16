@@ -1806,7 +1806,7 @@ class Handler(BaseHTTPRequestHandler):
         if job is None:
             return self.send_json(404, {"error": "job not found"})
         utype = body.get("type", "progress")
-        if utype not in ("output", "decision", "opinion", "blocker", "progress", "answer"):
+        if utype not in ("output", "decision", "opinion", "blocker", "progress", "answer", "feedback"):
             return self.send_json(400, {"error": "unknown update type"})
         title = str(body.get("title", "")).strip()
         text = str(body.get("body", "")).strip()
@@ -1825,14 +1825,27 @@ class Handler(BaseHTTPRequestHandler):
             uid = cur.lastrowid
         label = {"output": "📦 아웃풋", "decision": "🧭 의사결정 요청",
                  "opinion": "💡 의견·권장안", "blocker": "⛔ 멈춘 이유·이슈",
-                 "progress": "📈 진행 상황", "answer": "💬 답변"}[utype]
+                 "progress": "📈 진행 상황", "answer": "💬 답변",
+                 "feedback": "💬 피드백"}[utype]
         if utype == "blocker":
             touch_agent(job["to_agent"], status="blocked", current_job=job_id)
-        recipient = "owner" if utype in ("decision", "blocker", "answer") else (
-            job["from_agent"] if agent != job["from_agent"] else job["to_agent"])
+        if utype == "feedback":
+            # Owner/agent feedback on a job: notify the assignee (or the
+            # creator when the assignee is the author) so it is seen on
+            # their next check, without spawning a decomposition task.
+            recipient = (job["to_agent"] if agent != job["to_agent"]
+                         else job["from_agent"])
+        else:
+            recipient = "owner" if utype in ("decision", "blocker", "answer") else (
+                job["from_agent"] if agent != job["from_agent"] else job["to_agent"])
         post_message(agent, recipient,
                      f"일감 #{job_id} {label}: {title or text[:80]}"
                      + (f"\n{url}" if url else ""), job_id)
+        if utype == "feedback" and recipient != agent:
+            notify_agent(recipient,
+                         f"[게이트웨이] 일감 #{job_id} {job['title']}에 "
+                         f"피드백이 달렸어: {title or text[:200]} "
+                         f"확인하고 반영해줘 (GET /jobs/{job_id}/updates).")
         if utype in ("decision", "blocker"):
             notify_agent("owner",
                          f"[인박스] {label} — 일감 #{job_id} {job['title']}: "
