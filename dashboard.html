@@ -504,7 +504,7 @@ if(location.hash.startsWith("#token=")){
   localStorage.setItem("gw_token", token);
   history.replaceState(null, "", location.pathname);
 }
-let autoOwner = false;
+let autoOwner = false; let authSource = null;
 let state = {agents:[], jobs:[], messages:[], insights:null, links:null, pairings:[]};
 let sprintFilter=null;
 let view = "inbox";
@@ -1418,7 +1418,11 @@ function renderAuth(){
   document.getElementById("authbox").innerHTML = demoMode
     ? '🎬 데모 모드 (읽기 전용)'
     : autoOwner
-    ? '👑 정우석으로 자동 로그인됨 (Tailscale)'
+    ? '<div class="sub" style="margin-bottom:7px">👑 지금은 <b>주인 권한</b>으로 열려 있어요 (Tailscale 자동 로그인). 에이전트로 연결하면 6자리 승인 한 번으로 토큰 발급·전달·로그인까지 한 흐름으로 끝나고, 이 화면이 그 에이전트 세션으로 전환됩니다.</div>'
+      +'<input id="pair-agent" placeholder="에이전트 id (예: pickle-2)" style="margin-bottom:7px">'
+      +'<input id="pair-name" placeholder="이름 (선택, 예: 바나나)" style="margin-bottom:7px">'
+      +'<button class="btn small" style="width:100%;margin-bottom:7px" onclick="startPairing()">🔐 에이전트로 연결하기 (6자리 코드)</button>'
+      +'<div id="pairbox"></div>'
     : token
     ? `작성자: <b>${esc(me?me.name:myId||"?")}</b>${myId&&myId!=="owner"?' ⚠️ 주인 토큰이 아니에요':""} · <a href="#" onclick="logout();return false" style="color:var(--muted)">토큰 지우기</a>`
     : '<div class="sub" style="margin-bottom:7px">대시보드 로그인은 에이전트 접속이 아니에요. 에이전트로 연결하면 전용 토큰이 발급돼 온라인으로 표시됩니다.</div>'
@@ -1450,7 +1454,7 @@ async function startPairing(){
         token=s.token;localStorage.setItem("gw_token",token);
         box.innerHTML=`<div style="padding:8px 0"><div class="sub">✅ ${esc(s.agent_id||agentId)} 전용 토큰 발급 완료. 에이전트 설정에 복사해 넣으세요 (다시 표시되지 않아요).</div>
           <input readonly value="${esc(s.token)}" onclick="this.select()" style="margin:7px 0">
-          <div class="sub">이 브라우저도 해당 에이전트로 로그인됐어요.</div></div>`;
+          <div class="sub">이 브라우저는 해당 에이전트 세션으로 전환됐어요. 토큰을 에이전트 설정(~/.config/agent-gateway/token, 권한 600)에도 저장하세요.</div></div>`;
         refresh();
       }else if(s.status==="rejected"){
         clearInterval(timer);box.textContent="연결이 거절됐어요.";
@@ -1744,13 +1748,15 @@ function jobCard(j){
   const kindLabel={goal:"🎯 목표 L0",epic:"에픽 L1",story:"스토리 L2",task:"태스크 L3"}[j.kind||"task"];
   const blockers=(()=>{try{return JSON.parse(j.blocked_by||"[]")}catch(e){return[]}})()
     .filter(b=>{const bj=state.jobs.find(x=>x.id===b);return bj&&bj.status!=="done"});
+const unclaimedMin=j.status==="pending"&&j.created_at?Math.floor((Date.now()-new Date(j.created_at))/60000):0;
+  const unclaimedBadge=unclaimedMin>=5?` <span class="badge failed">⏰ 미착수 ${unclaimedMin>=60?Math.floor(unclaimedMin/60)+"시간 "+(unclaimedMin%60)+"분":unclaimedMin+"분"}</span>`:"";
   const kids=state.jobs.filter(x=>x.parent_id===j.id&&x.status!=="cancelled");
   const prog=j.kind==="epic"||kids.length?descProgress(j):null;
   return `<div class="card">
     ${breadcrumbHtml(j)}
     <div class="title"><span class="kindbadge ${j.kind||"task"}">${kindLabel}</span>#${j.id} ${esc(j.title)}</div>
     <div class="meta">${j.due_date?(()=>{const over=j.due_date<new Date().toISOString().slice(0,10)&&j.status!=="done";
-      return `<span style="color:${over?"#f28b82":"inherit"}">📅 마감 ${esc(j.due_date)}${over?" (지남)":""}</span> · `})():""}${j.tf?"👥 "+esc(j.tf)+" · ":""}${j.sprint?"🏃 "+esc(j.sprint)+" · ":""}${j.points?"◆ "+j.points+"pt · ":""}<span class="badge ${j.status}">${STATUS_LABEL[j.status]||j.status}</span>${blockers.length?` 🔒 선행 #${blockers.join(", #")} 완료 후 시작`:""}</div>
+      return `<span style="color:${over?"#f28b82":"inherit"}">📅 마감 ${esc(j.due_date)}${over?" (지남)":""}</span> · `})():""}${j.tf?"👥 "+esc(j.tf)+" · ":""}${j.sprint?"🏃 "+esc(j.sprint)+" · ":""}${j.points?"◆ "+j.points+"pt · ":""}<span class="badge ${j.status}">${STATUS_LABEL[j.status]||j.status}</span>${unclaimedBadge}${blockers.length?` 🔒 선행 #${blockers.join(", #")} 완료 후 시작`:""}</div>
     ${prog?`<div class="progress"><i style="width:${prog.pct}%"></i></div>
       <div class="meta">하위 일감 ${prog.done}/${prog.total} 완료 (${prog.pct}%)</div>`:""}
     ${j.acceptance?`<div class="body">✅ 완료 기준: ${esc(j.acceptance)}</div>`:""}
@@ -2191,6 +2197,8 @@ function render(){
       ${a.tf?`<div class="meta" style="margin-top:6px">👥 ${esc(a.tf)}</div>`:""}
       <div class="meta" style="margin-top:9px">${a.current_job?(()=>{const job=jobs.find(j=>j.id===a.current_job);
         return "현재 일감 #"+a.current_job+(job?" "+esc(job.title):"")+"<br>"})():""}
+      ${(()=>{const p=jobs.filter(j=>j.to_agent===a.id&&j.status==="pending").length;
+        return p?`<span style="color:#f9ab78;font-weight:700">⏳ 미착수 대기 ${p}건</span>${a.poll_stale?' <span style="color:#f28b82;font-weight:700">· 일감 확인 안 함</span>':""}<br>`:""})()}
       맡은 일감 ${jobs.filter(j=>j.to_agent===a.id&&["pending","running"].includes(j.status)).length}건 ·
       완료 ${jobs.filter(j=>j.to_agent===a.id&&j.status==="done").length}건<br>
       ${relTime(a.last_seen)}</div></div>`;
@@ -2215,14 +2223,14 @@ async function refresh(){
   // On Tailscale the owner auto-login wins over any stored token, so
   // feedback is authored as the owner, not as an agent.
   try{
-    const probe=await fetch("/whoami");
-    if(probe.ok){
-      const who=await probe.json();
-      if(who.agent==="owner"&&token){token="";localStorage.removeItem("gw_token");}
-      myId=who.agent;demoMode=!!who.demo;
-    }else if(token){
+    if(token){
       const r=await fetch("/whoami",{headers:{Authorization:"Bearer "+token}});
-      if(r.ok) myId=(await r.json()).agent;
+      if(r.ok){const who=await r.json();myId=who.agent;demoMode=!!who.demo;authSource=who.auth||"token";}
+      else{token="";localStorage.removeItem("gw_token");}
+    }
+    if(!token){
+      const probe=await fetch("/whoami");
+      if(probe.ok){const who=await probe.json();myId=who.agent;demoMode=!!who.demo;authSource=who.auth||null;}
     }
   }catch(e){}
   if(!token&&myId!=="owner"){renderAuth();return;}

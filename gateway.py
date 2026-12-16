@@ -219,6 +219,8 @@ def init_db():
                 conn.execute(f"ALTER TABLE agents ADD COLUMN {col} TEXT")
         if "last_activity" not in cols:
             conn.execute("ALTER TABLE agents ADD COLUMN last_activity TEXT")
+        if "last_poll_at" not in cols:
+            conn.execute("ALTER TABLE agents ADD COLUMN last_poll_at TEXT")
         if "is_admin" not in cols:
             conn.execute("ALTER TABLE agents ADD COLUMN"
                          " is_admin INTEGER NOT NULL DEFAULT 0")
@@ -261,6 +263,10 @@ def touch_agent(agent_id, status=None, current_job="keep", activity=None):
             conn.execute(
                 "UPDATE agents SET last_seen=?, last_activity=?"
                 " WHERE id=?", (now_iso(), activity[:120], agent_id))
+            if activity.startswith("GET /jobs"):
+                conn.execute(
+                    "UPDATE agents SET last_poll_at=? WHERE id=?",
+                    (now_iso(), agent_id))
             if (agent_id != "owner" and status is None
                     and not activity.startswith("GET ")):
                 conn.execute(
@@ -1376,6 +1382,7 @@ class Handler(BaseHTTPRequestHandler):
                 if part.startswith("gw_session="):
                     agent = verify_session(part[len("gw_session="):])
                     if agent:
+                        self._auth_source = "session"
                         return agent
             # Owner convenience: direct Tailscale access (no Cloudflare
             # headers, source in the tailnet CGNAT range) counts as owner,
@@ -1386,6 +1393,7 @@ class Handler(BaseHTTPRequestHandler):
                     cidrs = os.environ.get("GW_OWNER_CIDRS", "100.64.0.0/10")
                     if any(ip in ipaddress.ip_network(c.strip())
                            for c in cidrs.split(",") if c.strip()):
+                        self._auth_source = "tailscale"
                         return "owner"
                 except ValueError:
                     pass
@@ -1393,6 +1401,7 @@ class Handler(BaseHTTPRequestHandler):
         digest = hashlib.sha256(header[7:].strip().encode()).hexdigest()
         for known, agent_id in load_token_hashes().items():
             if hmac.compare_digest(digest, known):
+                self._auth_source = "token"
                 return agent_id
         return None
 
@@ -1489,7 +1498,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.proxy_service(agent, parsed)
             if path == "/whoami":
                 return self.send_json(200, {"agent": agent, "demo": DEMO,
-                                            "is_admin": is_admin(agent)})
+                                            "is_admin": is_admin(agent),
+                                            "auth": getattr(self, "_auth_source", None)})
             if path.startswith("/export/"):
                 goal_id = qs.get("goal_id", [None])[0]
                 jobs = _export_jobs(int(goal_id) if goal_id else None)
@@ -1556,6 +1566,11 @@ class Handler(BaseHTTPRequestHandler):
                 for r in rows:
                     c = counts.get(r["id"], {})
                     r["pending_jobs"] = c.get("pending", 0)
+                    r["poll_stale"] = bool(
+                        r["pending_jobs"] and (
+                            not r.get("last_poll_at") or
+                            datetime.fromisoformat(r["last_poll_at"])
+                            .timestamp() < time.time() - 300))
                     r["running_jobs"] = c.get("running", 0) + c.get("claimed", 0)
                     seen = r.get("last_seen")
                     online = False
@@ -1964,9 +1979,20 @@ class Handler(BaseHTTPRequestHandler):
         post_message("owner", agent_id,
                      f"🔐 에이전트 연결 완료: {agent_id} 전용 토큰이"
                      " 발급됐어요. 대기 중 상태로 온라인 표시됩니다.")
-        return self.send_json(200, {"status": "approved",
-                                    "agent_id": agent_id,
-                                    "token": token})
+        body = json.dumps({"status": "approved",
+                           "agent_id": agent_id,
+                           "token": token,
+                           "session": True},
+                          ensure_ascii=False).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" or self.headers.get("CF-Connecting-IP") else ""
+        self.send_header("Set-Cookie",
+            f"gw_session={make_session(agent_id)}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax{secure}")
+        self.end_headers()
+        self.wfile.write(body)
+        return
 
     def pair_approve(self, agent, body):
         """Owner approves directly. An admin agent may only *request*
@@ -2435,11 +2461,14 @@ class Handler(BaseHTTPRequestHandler):
                     (agent, body.get("idempotency_key"))).fetchone()
             return self.send_json(200, {"job": row_dict(row), "deduplicated": True})
         post_message(agent, to_agent,
-                     f"새 일감 #{job_id}: {title}" +
-                     (" (승인 대기)" if requires else ""), job_id)
+                     f"🔔 새 일감 #{job_id}: {title}" +
+                     (" (승인 대기)" if requires else
+                      " — 5분 안에 claim하고 착수해 주세요. "
+                      "미착수 시 재알림·주인 에스컬레이션이 갑니다."), job_id)
         notify_agent(to_agent,
-                     f"[게이트웨이] 새 일감 #{job_id}: {title} "
-                     f"GET /jobs/{job_id} 로 확인하고 claim해서 진행해줘.")
+                     f"[게이트웨이] 🔔 새 일감 #{job_id}: {title} "
+                     f"GET /jobs/{job_id} 확인 후 POST /jobs/{job_id}/claim "
+                     f"으로 즉시 착수해줘. 5분 미착수 시 재알림이 간다.")
         return self.send_json(201, {"job": get_job(job_id)})
 
     def update_job(self, agent, job_id):
