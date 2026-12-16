@@ -254,6 +254,26 @@ a.wiki.agent{color:#8ab4f8;border-bottom-color:#3a5f9e}
 .graphlegend{font-size:11.5px;color:var(--muted);padding:8px 12px;border-top:1px solid var(--line);line-height:1.7}
 @media(max-width:640px){#graph-svg{height:58vh}#job-modal{padding:8px}}
 
+
+/* ===== Drill-down navigation ===== */
+#drill-modal{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:80;display:grid;place-items:center;padding:16px}
+#drill-modal .box{background:var(--panel);border:1px solid var(--line);border-radius:16px;max-width:760px;width:100%;max-height:90vh;overflow-y:auto;padding:20px}
+#drill-modal h3{margin:16px 0 8px;font-size:13px;color:var(--muted)}
+.drill-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.drill-crumbs{flex:1;min-width:0;font-size:12.5px;color:var(--muted);line-height:1.7;word-break:break-word}
+.drill-crumbs a{color:var(--muted);cursor:pointer;text-decoration:none}
+.drill-crumbs a:hover{color:var(--text);text-decoration:underline}
+.drill-crumbs b{color:var(--text)}
+.drill-group{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+.drill-group-head{display:flex;align-items:center;gap:8px;cursor:pointer;flex-wrap:wrap}
+.drill-group-head:hover b{text-decoration:underline}
+.drill-group-head .cnt{margin-left:auto;color:var(--muted);font-size:12px}
+.drill-row{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:8px;cursor:pointer}
+.drill-row:hover{border-color:#3a4152;background:var(--panel2)}
+.drill-row b{font-size:14px}
+.drill-row .sub{color:var(--muted);font-size:12px;margin-top:3px;line-height:1.6}
+.drill-kids{color:var(--muted);font-size:12px}
+@media(max-width:640px){#drill-modal{padding:8px}#drill-modal .box{padding:14px;max-height:94vh}}
 </style>
 </head>
 <body>
@@ -492,49 +512,215 @@ function backlinkBtn(j){
   const n=inboundLinks(j.id).length;
   return `<div class="actions"><button class="btn ghost small" onclick="openJob(${j.id})">🔗 백링크·연결 보기${n?" ("+n+")":""}</button></div>`;
 }
-async function openJob(id){
-  const modal=document.getElementById("job-modal"), box=document.getElementById("job-modal-box");
-  modal.classList.remove("hidden");
-  box.innerHTML='<div class="empty">불러오는 중…</div>';
-  try{
-    const [jr,br]=await Promise.all([api("/jobs/"+id),
-      api("/jobs/"+id+"/backlinks").catch(()=>null)]);
-    const j=jr.job;
-    const ups=await api("/jobs/"+id+"/updates").then(r=>r.updates).catch(()=>[]);
-    j.updates=ups;
-    const bl=(br&&br.backlinks)||[], out=(br&&br.outbound)||[],
-          att=(br&&br.attachments)||[], fm=(br&&br.file_mentions)||[],
-          kids=(br&&br.children)||[];
-    const linkItem=l=>`<div class="backlink-item" ${l.source_job_id?`onclick="openJob(${l.source_job_id})"`:""}>
-      ${l.source_type==="message"?"💬 협업방":l.source_type==="update"?"🧩 실행블록":"📄 일감"}
-      ${l.source_job_id?"#"+l.source_job_id+" ":""}${esc(l.source_title||"")}
-      <span class="sub">· ${esc(agentName(l.source_agent))} · ${esc(l.raw||"")}</span></div>`;
-    box.innerHTML=`
-      <div style="display:flex;align-items:flex-start;gap:10px">
-        <div style="flex:1">${breadcrumbHtml(j)}
-          <b style="font-size:17px">#${j.id} ${esc(j.title)}</b>
-          <span class="badge ${j.status}">${STATUS_LABEL[j.status]||esc(j.status)}</span>
-          <div class="sub" style="color:var(--muted);font-size:12.5px;margin-top:4px">
-            ${agentIcon(j.from_agent)} ${esc(agentName(j.from_agent))} → ${agentIcon(j.to_agent)} ${esc(agentName(j.to_agent))} · ${esc(j.created_at||"")}</div></div>
-        <button class="btn ghost small" onclick="closeJob()">✕ 닫기</button></div>
-      ${j.body?`<div class="body" style="white-space:pre-wrap;word-break:break-word;margin-top:12px;line-height:1.6">${rich(j.body)}</div>`:""}
-      ${j.result?`<div class="result" style="margin-top:10px">${rich(j.result)}</div>`:""}
-      ${kids.length?`<h3>📁 하위 일감 (${kids.length})</h3>`+kids.map(k=>
-        `<div class="backlink-item" onclick="openJob(${k.id})">#${k.id} ${esc(k.title)} <span class="sub">· ${esc(agentName(k.to_agent))} · ${STATUS_LABEL[k.status]||esc(k.status)}</span></div>`).join(""):""}
-      ${att.length?`<h3>📎 첨부 파일 (${att.length})</h3>`+att.map(f=>
-        `<div class="backlink-item" onclick="downloadFile(${f.update_id},'${esc(f.name)}')">⬇️ ${esc(f.name)} <span class="sub">· ${esc(agentName(f.agent))}</span></div>`).join(""):""}
-      <div class="backlink-panel">
-        <h4>🔗 이 일감을 링크한 곳 — 백링크 (${bl.length})</h4>
-        ${bl.length?bl.map(linkItem).join(""):'<div class="empty">아직 이 일감을 [[링크]]하거나 #번호로 언급한 곳이 없어요</div>'}
-        ${fm.length?`<h4>📎 첨부 파일을 언급한 곳 (${fm.length})</h4>`+fm.map(linkItem).join(""):""}
-        <h4>↗ 이 일감에서 나가는 링크 (${out.length})</h4>
-        ${out.length?out.map(l=>`<div class="backlink-item">${esc(l.raw||"")} <span class="sub">→ ${l.target.type==="missing"?"아직 없는 노트":esc(l.target.title||"")}</span></div>`).join(""):'<div class="empty">나가는 링크가 없어요. 본문에 [[일감 제목]]이나 [[#번호]]를 써보세요</div>'}
-      </div>
-      ${updatesSection(j)}`;
-    renderViz();
-  }catch(e){box.innerHTML='<div class="empty">불러오지 못했어요: '+esc(e.message)+'</div>';}
+
+
+/* ===== Drill-down navigation: status -> agent -> job -> child job =====
+   One modal, a history stack, breadcrumb, and a shareable hash
+   (#/status/<type>:<key>, #/agent/<id>, #/job/<id>). Existing entry
+   points (wiki links, graph, org cards, backlinks) route through here
+   so every click keeps drilling instead of replacing the view. */
+let drillStack=[];
+let drillHashMute=false;
+function drillHashFor(e){
+  if(e.type==="job")return "#/job/"+e.id;
+  if(e.type==="agent")return "#/agent/"+encodeURIComponent(e.id);
+  return "#/status/"+e.stype+":"+encodeURIComponent(e.key);
 }
-function closeJob(){document.getElementById("job-modal").classList.add("hidden")}
+function drillSetHash(e){
+  drillHashMute=true;
+  history.replaceState(null,"",drillHashFor(e));
+  setTimeout(()=>drillHashMute=false,0);
+}
+function openStatusDrill(stype,key,label){
+  drillStack=[{type:"status",stype,key,label}];
+  renderDrill();
+}
+function openAgent(id){drillPush({type:"agent",id});}
+function openJob(id){drillPush({type:"job",id:+id});}
+function drillPush(e){
+  const top=drillStack[drillStack.length-1];
+  if(top&&top.type===e.type&&String(top.id)===String(e.id))return;
+  drillStack.push(e);renderDrill();
+}
+function drillBack(){
+  if(drillStack.length>1){drillStack.pop();renderDrill();}
+  else drillClose();
+}
+function drillJump(i){drillStack=drillStack.slice(0,i+1);renderDrill();}
+function drillClose(){
+  drillStack=[];
+  document.getElementById("drill-modal").classList.add("hidden");
+  drillHashMute=true;
+  history.replaceState(null,"",location.pathname);
+  setTimeout(()=>drillHashMute=false,0);
+}
+function drillLabel(e){
+  if(e.type==="status")return e.label;
+  if(e.type==="agent")return agentIcon(e.id)+" "+agentName(e.id);
+  const j=state.jobs.find(x=>x.id===e.id);
+  return "#"+e.id+(j?" "+j.title:"");
+}
+function drillBar(){
+  const crumbs=drillStack.map((e,i)=>
+    i===drillStack.length-1?`<b>${esc(drillLabel(e))}</b>`
+      :`<a onclick="drillJump(${i})">${esc(drillLabel(e))}</a>`).join(" › ");
+  return `<div class="drill-bar">
+    <button class="btn ghost small" onclick="drillBack()">← 뒤로</button>
+    <div class="drill-crumbs">${crumbs}</div>
+    <button class="btn ghost small" onclick="renderDrill()" title="새로고침">↻</button>
+    <button class="btn ghost small" onclick="drillClose()">✕ 닫기</button></div>`;
+}
+function drillJobRow(j){
+  const kids=state.jobs.filter(x=>x.parent_id===j.id&&x.status!=="cancelled").length;
+  const openBlk=(j.updates||[]).some(u=>u.type==="blocker"&&u.status==="open");
+  const openDec=(j.updates||[]).some(u=>u.type==="decision"&&u.status==="open");
+  return `<div class="drill-row" onclick="openJob(${j.id})">
+    <b>#${j.id} ${esc(j.title)}</b>
+    <span class="badge ${j.status}">${STATUS_LABEL[j.status]||esc(j.status)}</span>
+    ${openBlk?' <span class="badge failed">⛔ 막힘</span>':""}
+    ${openDec?' <span class="badge pending_approval">🧭 결정 대기</span>':""}
+    <div class="sub">${esc(agentName(j.from_agent))} → ${esc(agentName(j.to_agent))}${j.due_date?" · 마감 "+esc(j.due_date):""}${kids?` · <span class="drill-kids">하위 ${kids}건 ›</span>`:""}</div></div>`;
+}
+function statusDrillHtml(e){
+  const {agents,jobs}=state;
+  let groups=[]; // [agent, jobs[]]
+  if(e.stype==="agent"){
+    const keys=e.key.split(",");
+    const sel=agents.filter(a=>keys.includes(agentState(a).key));
+    groups=sel.map(a=>{
+      let list=jobs.filter(j=>j.to_agent===a.id&&j.status!=="cancelled");
+      if(keys.includes("working"))list=list.filter(j=>["running","claimed"].includes(j.status));
+      else if(keys.includes("idle"))list=list.filter(j=>["pending","pending_approval"].includes(j.status));
+      else list=list.filter(j=>["running","claimed","pending","pending_approval","failed"].includes(j.status));
+      return [a,list];
+    });
+  }else{
+    let matched;
+    if(e.stype==="update")
+      matched=jobs.filter(j=>(j.updates||[]).some(u=>u.type===e.key&&u.status==="open"));
+    else{
+      const ss=e.key.split(",");
+      matched=jobs.filter(j=>ss.includes(j.status)&&j.kind!=="goal");
+    }
+    const byAgent={};
+    for(const j of matched)(byAgent[j.to_agent]=byAgent[j.to_agent]||[]).push(j);
+    groups=Object.entries(byAgent).map(([aid,list])=>
+      [agents.find(a=>a.id===aid)||{id:aid,name:aid},list])
+      .sort((x,y)=>y[1].length-x[1].length);
+  }
+  const total=groups.reduce((n,g)=>n+g[1].length,0);
+  return `<b style="font-size:17px">${esc(e.label)}</b>
+    <span class="sub" style="color:var(--muted)"> 에이전트 ${groups.length}명 · 일감 ${total}건 — 에이전트를 클릭하면 세부 업무로 파고들어요</span>
+    <div style="margin-top:14px">`+
+    (groups.length?groups.map(([a,list])=>{
+      const st=agentState(a.id?a:{});
+      return `<div class="drill-group">
+        <div class="drill-group-head" onclick="openAgent('${esc(a.id)}')">
+          <span class="dot ${st.key}"></span>${agentIcon(a.id)} <b>${esc(a.name)}</b>
+          <span class="pill ${st.key}">${st.icon} ${st.label}</span>
+          <span class="cnt">일감 ${list.length}건 ›</span></div>
+        ${list.length?list.map(drillJobRow).join(""):'<div class="empty">해당 일감이 없어요</div>'}
+      </div>`}).join("")
+      :'<div class="empty">해당하는 에이전트가 없어요</div>')+"</div>";
+}
+async function agentDrillHtml(id){
+  const d=await api("/agents/"+encodeURIComponent(id)+"/tasks");
+  const a=d.agent, st=agentState(a);
+  const running=d.running||[], pending=d.pending||[], done=d.recent_done||[];
+  const blocked=state.jobs.filter(j=>j.to_agent===id&&j.status!=="cancelled"&&
+    ((j.updates||[]).some(u=>u.type==="blocker"&&u.status==="open")||j.status==="failed"));
+  const sec=(title,list,empty)=>`<h3>${title} (${list.length})</h3>`+
+    (list.length?list.map(j=>drillJobRow(
+      state.jobs.find(x=>x.id===j.id)||j)).join("")
+      :`<div class="empty">${empty}</div>`);
+  return `<div style="display:flex;align-items:flex-start;gap:12px">
+      <div class="avatar" style="width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:21px;background:#22262f">${agentIcon(a.id)}</div>
+      <div style="flex:1"><b style="font-size:17px">${esc(a.name)}</b>
+        <span class="pill ${st.key}">${st.icon} ${st.label}</span>
+        <div class="sub" style="color:var(--muted);font-size:12.5px;margin-top:4px;line-height:1.6">
+          ${esc(a.role||a.id)}${a.department?" · "+esc(a.department):""}${a.tf?" · 👥 "+esc(a.tf):""}<br>
+          ${a.online?"🟢 온라인":"⚪ 오프라인"} · ${relTime(a.last_seen)}${a.last_seen?" ("+esc(a.last_seen)+")":""}</div></div></div>
+    ${sec("🔵 실행 중인 업무",running,"지금 실행 중인 업무가 없어요")}
+    ${sec("⏳ 대기 중 업무",pending,"대기 중인 업무가 없어요")}
+    ${blocked.length?sec("⛔ 막힘·오류",blocked,""):''}
+    ${sec("✅ 최근 완료",done,"최근 완료한 업무가 없어요")}`;
+}
+async function jobDrillHtml(id){
+  const [jr,br]=await Promise.all([api("/jobs/"+id),
+    api("/jobs/"+id+"/backlinks").catch(()=>null)]);
+  const j=jr.job;
+  const ups=await api("/jobs/"+id+"/updates").then(r=>r.updates).catch(()=>[]);
+  j.updates=ups;
+  const bl=(br&&br.backlinks)||[], out=(br&&br.outbound)||[],
+        att=(br&&br.attachments)||[], fm=(br&&br.file_mentions)||[],
+        kids=(br&&br.children)||[];
+  const parent=state.jobs.find(x=>x.id===j.parent_id);
+  const linkItem=l=>`<div class="backlink-item" ${l.source_job_id?`onclick="openJob(${l.source_job_id})"`:""}>
+    ${l.source_type==="message"?"💬 협업방":l.source_type==="update"?"🧩 실행블록":"📄 일감"}
+    ${l.source_job_id?"#"+l.source_job_id+" ":""}${esc(l.source_title||"")}
+    <span class="sub">· ${esc(agentName(l.source_agent))} · ${esc(l.raw||"")}</span></div>`;
+  return `<div>${breadcrumbHtml(j)}
+      <b style="font-size:17px">#${j.id} ${esc(j.title)}</b>
+      <span class="badge ${j.status}">${STATUS_LABEL[j.status]||esc(j.status)}</span>
+      <div class="sub" style="color:var(--muted);font-size:12.5px;margin-top:4px">
+        <a class="wiki agent" onclick="openAgent('${esc(j.from_agent)}')">${agentIcon(j.from_agent)} ${esc(agentName(j.from_agent))}</a>
+        →
+        <a class="wiki agent" onclick="openAgent('${esc(j.to_agent)}')">${agentIcon(j.to_agent)} ${esc(agentName(j.to_agent))}</a>
+        · ${esc(j.created_at||"")}${j.due_date?" · 마감 "+esc(j.due_date):""}</div></div>
+    ${parent?`<div class="actions" style="margin-top:10px"><button class="btn ghost small" onclick="openJob(${parent.id})">↑ 상위 #${parent.id} ${esc(parent.title)}</button></div>`:""}
+    ${j.acceptance?`<div class="body" style="margin-top:10px">✅ 완료 기준: ${esc(j.acceptance)}</div>`:""}
+    ${j.body?`<div class="body" style="white-space:pre-wrap;word-break:break-word;margin-top:12px;line-height:1.6">${rich(j.body)}</div>`:""}
+    ${j.result?`<div class="result" style="margin-top:10px">${rich(j.result)}</div>`:""}
+    ${j.error?`<div class="result error" style="margin-top:10px">${esc(j.error)}</div>`:""}
+    ${kids.length?`<h3>📁 하위 일감 (${kids.length}) — 클릭하면 더 파고들어요</h3>`+
+      kids.map(k=>drillJobRow(state.jobs.find(x=>x.id===k.id)||k)).join(""):""}
+    ${att.length?`<h3>📎 첨부 파일 (${att.length})</h3>`+att.map(f=>
+      `<div class="backlink-item" onclick="downloadFile(${f.update_id},'${esc(f.name)}')">⬇️ ${esc(f.name)} <span class="sub">· ${esc(agentName(f.agent))}</span></div>`).join(""):""}
+    <div class="backlink-panel">
+      <h4>🔗 이 일감을 링크한 곳 — 백링크 (${bl.length})</h4>
+      ${bl.length?bl.map(linkItem).join(""):'<div class="empty">아직 이 일감을 [[링크]]하거나 #번호로 언급한 곳이 없어요</div>'}
+      ${fm.length?`<h4>📎 첨부 파일을 언급한 곳 (${fm.length})</h4>`+fm.map(linkItem).join(""):""}
+      <h4>↗ 이 일감에서 나가는 링크 (${out.length})</h4>
+      ${out.length?out.map(l=>`<div class="backlink-item">${esc(l.raw||"")} <span class="sub">→ ${l.target.type==="missing"?"아직 없는 노트":esc(l.target.title||"")}</span></div>`).join(""):'<div class="empty">나가는 링크가 없어요</div>'}
+    </div>
+    ${updatesSection(j)}`;
+}
+async function renderDrill(){
+  const modal=document.getElementById("drill-modal"),
+        box=document.getElementById("drill-modal-box");
+  const e=drillStack[drillStack.length-1];
+  if(!e){drillClose();return;}
+  modal.classList.remove("hidden");
+  drillSetHash(e);
+  box.innerHTML=drillBar()+'<div class="empty">불러오는 중…</div>';
+  try{
+    const html=e.type==="status"?statusDrillHtml(e)
+      :e.type==="agent"?await agentDrillHtml(e.id)
+      :await jobDrillHtml(e.id);
+    if(drillStack[drillStack.length-1]!==e)return; // navigated away
+    box.innerHTML=drillBar()+html;
+    box.scrollTop=0;
+    renderViz();
+  }catch(err){
+    box.innerHTML=drillBar()+'<div class="empty">불러오지 못했어요: '+esc(err.message)+'</div>';
+  }
+}
+function drillFromHash(){
+  if(drillHashMute)return;
+  const h=location.hash;
+  let m;
+  if(m=h.match(/^#\/job\/(\d+)$/)){drillStack=[{type:"job",id:+m[1]}];renderDrill();}
+  else if(m=h.match(/^#\/agent\/(.+)$/)){drillStack=[{type:"agent",id:decodeURIComponent(m[1])}];renderDrill();}
+  else if(m=h.match(/^#\/status\/(\w+):(.+)$/)){
+    const key=decodeURIComponent(m[2]);
+    drillStack=[{type:"status",stype:m[1],key,label:key}];renderDrill();
+  }
+}
+window.addEventListener("hashchange",drillFromHash);
+let drillHashInit=false;
+function drillInitFromHash(){
+  if(drillHashInit)return;drillHashInit=true;drillFromHash();
+}
 
 /* ===== Graph view (lightweight force layout, no external lib) ===== */
 let graphData=null, graphScale=1, graphPan={x:0,y:0};
@@ -1558,7 +1744,7 @@ function render(){
   ];
   document.getElementById("stats").innerHTML=statDefs.map(([l,n,type,key])=>
     `<div class="stat clickable ${activeFilter&&activeFilter.type===type&&activeFilter.key===key?"active":""}"
-      onclick="setFilter('${type}','${key}','${l}')" title="클릭하면 해당 건만 구조로 보기">
+      onclick="openStatusDrill('${type}','${key}','${l}')" title="클릭하면 에이전트별로 파고들기">
       <div class="n">${n}</div><div class="l">${l} ›</div></div>`).join("");
 
   const parentSel=document.getElementById("job-parent");
@@ -1643,43 +1829,10 @@ async function refresh(){
   }catch(e){/* unauthorized handled in api() */}
 }
 
-function taskHtml(j){
-  const started=j.claimed_at||j.created_at;
-  return `<div class="task"><b>#${j.id} ${esc(j.title)}</b>
-    <span class="badge ${j.status}">${STATUS_LABEL[j.status]||esc(j.status)}</span>
-    <div class="sub">${j.parent_title?"상위: "+esc(j.parent_title)+" · ":""}${j.kind?"종류 "+esc(j.kind)+" · ":""}시작 ${esc(started||"-")}${j.finished_at?" · 종료 "+esc(j.finished_at):""}${j.due_date?" · 마감 "+esc(j.due_date):""}<br>보낸 사람 ${esc(agentName(j.from_agent))}${j.sprint?" · 스프린트 "+esc(j.sprint):""}</div></div>`;
-}
-async function openAgent(id){
-  const modal=document.getElementById("agent-modal"), box=document.getElementById("agent-modal-box");
-  modal.classList.remove("hidden");
-  box.innerHTML='<div class="empty">불러오는 중…</div>';
-  try{
-    const d=await api("/agents/"+encodeURIComponent(id)+"/tasks");
-    const a=d.agent, st=agentState(a);
-    const running=d.running||[], pending=d.pending||[], done=d.recent_done||[];
-    box.innerHTML=`
-      <div style="display:flex;align-items:flex-start;gap:12px">
-        <div class="avatar" style="width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:21px;background:#22262f">${agentIcon(a.id)}</div>
-        <div style="flex:1"><b style="font-size:17px">${esc(a.name)}</b>
-          <span class="pill ${st.key}">${st.icon} ${st.label}</span>
-          <div class="sub" style="color:var(--muted);font-size:12.5px;margin-top:4px;line-height:1.6">
-            ${esc(a.role||a.id)}${a.department?" · "+esc(a.department):""}${a.tf?" · 👥 "+esc(a.tf):""}<br>
-            ${a.online?"🟢 온라인":"⚪ 오프라인"} · ${relTime(a.last_seen)}${a.last_seen?" ("+esc(a.last_seen)+")":""}</div></div>
-        <button class="btn ghost small" onclick="closeAgent()">✕ 닫기</button></div>
-      <h3>🔵 실행 중인 태스크 (${running.length})</h3>
-      ${running.length?running.map(taskHtml).join(""):'<div class="empty">지금 실행 중인 태스크가 없어요</div>'}
-      <h3>⏳ 대기 중 일감 (${pending.length})</h3>
-      ${pending.length?pending.map(taskHtml).join(""):'<div class="empty">대기 중인 일감이 없어요</div>'}
-      <h3>✅ 최근 완료 (${done.length})</h3>
-      ${done.length?done.map(taskHtml).join(""):'<div class="empty">최근 완료한 일감이 없어요</div>'}`;
-  }catch(e){box.innerHTML='<div class="empty">불러오지 못했어요: '+esc(e.message)+'</div>';}
-}
-function closeAgent(){document.getElementById("agent-modal").classList.add("hidden")}
-document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeAgent();closeJob()}});
-renderAuth();refresh();loadTemplates();setInterval(refresh,5000);
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&drillStack.length)drillBack()});
+renderAuth();refresh().then(drillInitFromHash);loadTemplates();setInterval(refresh,5000);
 if("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(()=>{});
 </script>
-<div id="agent-modal" class="hidden" onclick="if(event.target===this)closeAgent()"><div class="box" id="agent-modal-box"></div></div>
-<div id="job-modal" class="hidden" onclick="if(event.target===this)closeJob()"><div class="box" id="job-modal-box"></div></div>
+<div id="drill-modal" class="hidden" onclick="if(event.target===this)drillClose()"><div class="box" id="drill-modal-box"></div></div>
 </body>
 </html>

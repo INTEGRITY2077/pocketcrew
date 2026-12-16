@@ -1,4 +1,4 @@
-const CACHE = "gw-shell-v5";
+const CACHE = "gw-shell-v6";
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c =>
     c.addAll(["/dashboard", "/manifest.webmanifest", "/icon-192.png"])));
