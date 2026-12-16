@@ -53,6 +53,13 @@ aside{width:228px;flex:0 0 228px;background:#101318;border-right:1px solid var(-
 .inbox-item .body{white-space:pre-wrap;word-break:break-word;color:#c9ced6;
   font-size:13px;margin-top:5px;line-height:1.55}
 .inbox-item .actions{margin-top:10px;display:flex;gap:7px;flex-wrap:wrap}
+.file-preview{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+.file-preview-head{position:sticky;top:0;z-index:2;background:var(--panel);
+  display:flex;align-items:center;gap:6px;padding:6px 0;margin-bottom:8px}
+.file-preview-head .ttl{flex:1;min-width:0;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;font-weight:650;font-size:13.5px}
+.file-preview video,.file-preview img{max-width:100%;border-radius:10px}
+.file-preview pre{white-space:pre-wrap;word-break:break-word;margin:0}
 .inbox-item.decision .dec-head{cursor:pointer}
 .inbox-item.decision.open{border-color:#8a6d1f;box-shadow:0 0 0 1px #8a6d1f33}
 .inbox-item .preview{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
@@ -376,7 +383,6 @@ main{flex:1;min-width:0;padding:22px 26px 40px}
       <div class="sub" id="file-count"></div>
     </div>
     <div id="files"></div>
-    <div id="file-preview"></div>
   </section>
 
   <section id="view-org" class="hidden">
@@ -1862,11 +1868,14 @@ async function applyTemplate(id){
 
 
 let fileQuery="",fileKind="";
+let openPreviewId=null,fileListShown=[],filesSig="";
 const FILE_ICON={doc:"📄",image:"🖼️",video:"🎬",audio:"🎧",etc:"📦"};
 function fmtSize(n){if(n==null)return "크기 모름";
   if(n<1024)return n+"B";if(n<1048576)return (n/1024).toFixed(1)+"KB";
   if(n<1073741824)return (n/1048576).toFixed(1)+"MB";
   return (n/1073741824).toFixed(2)+"GB";}
+function canPreviewFile(f){return ["image","video","audio"].includes(f.kind)
+  ||[".md",".txt",".json",".csv",".srt"].includes(f.ext);}
 function renderFiles(){
   const box=document.getElementById("files");if(!box)return;
   let list=(state.files||[]).slice();
@@ -1876,43 +1885,120 @@ function renderFiles(){
     (f.agent||"")+" "+agentName(f.agent)).toLowerCase().includes(q));
   document.getElementById("file-count").textContent=
     `파일 ${list.length}개 · 최신순`;
-  box.innerHTML=list.length?list.map(f=>`<div class="inbox-item">
+  fileListShown=list.filter(canPreviewFile).map(f=>f.update_id);
+  // Skip rebuild when nothing changed: the 5s refresh must not wipe an
+  // open preview or restart a playing video.
+  const sig=list.map(f=>f.update_id+":"+(f.size||0)).join(",");
+  if(sig===filesSig&&box.innerHTML)return;
+  filesSig=sig;
+  if(openPreviewId!=null&&!fileListShown.includes(openPreviewId))
+    openPreviewId=null;
+  box.innerHTML=list.length?list.map(f=>`<div class="inbox-item" id="file-card-${f.update_id}">
     <div class="ttl">${FILE_ICON[f.kind]||"📦"} ${esc(f.file_name||"")}</div>
     <div class="sub">${fmtSize(f.size)} · ${agentIcon(f.agent)} ${esc(agentName(f.agent))}
       · ${esc((f.created_at||"").slice(0,16).replace("T"," "))}</div>
     ${f.job_id?`<div class="sub">일감 <a href="#" onclick="openJob(${f.job_id});return false">#${f.job_id} ${esc(f.job_title||"")}</a></div>`:""}
     <div class="actions">
-      ${["image","video","audio"].includes(f.kind)||[".md",".txt",".json",".csv",".srt"].includes(f.ext)
-        ?`<button class="btn ghost small" onclick="previewFile(${f.update_id})">👁️ 미리보기</button>`:""}
+      ${canPreviewFile(f)
+        ?`<button class="btn ghost small" id="pv-btn-${f.update_id}" onclick="togglePreview(${f.update_id})">${openPreviewId===f.update_id?"🙈 접기":"👁️ 미리보기"}</button>`:""}
       <button class="btn small" onclick="downloadFile(${f.update_id},'${esc(f.file_name||"file")}')">⬇️ 다운로드</button>
-    </div></div>`).join("")
+    </div>
+    <div id="file-preview-${f.update_id}"></div></div>`).join("")
     :'<div class="empty">파일이 없어요. 에이전트가 아웃풋 블록으로 파일을 올리면 여기 모여요.</div>';
+  if(openPreviewId!=null)fillPreview(openPreviewId,false);
+}
+async function previewInner(f){
+  const uid=f.update_id;
+  const headers=token?{Authorization:"Bearer "+token}:{};
+  if(f.kind==="image"||f.kind==="video"||f.kind==="audio"){
+    // Stream via session cookie (Range/seek works, no token in URL,
+    // no full download first). Ensure the cookie exists first.
+    if(token)await fetch("/session",{method:"POST",headers:{...headers,"Content-Type":"application/json"},body:"{}"}).catch(()=>{});
+    const url=`/files/${uid}?inline=1`;
+    return f.kind==="image"?`<img src="${url}" alt="${esc(f.file_name||"")}">`
+      :f.kind==="video"?`<video src="${url}" controls preload="metadata" playsinline></video>`
+      :`<audio src="${url}" controls preload="metadata" style="width:100%"></audio>`;
+  }
+  const r=await fetch(`/files/${uid}?inline=1`,{headers});
+  if(!r.ok)throw new Error(r.status);
+  const text=await r.text();
+  return f.ext===".md"?`<div class="body">${md(text)}</div>`
+    :`<pre>${esc(text.slice(0,50000))}</pre>`;
+}
+function stopPreviewMedia(root){
+  (root||document).querySelectorAll("#files video,#files audio")
+    .forEach(m=>{try{m.pause();m.removeAttribute("src");m.load();}catch(e){}});
+}
+function setPreviewBtn(uid,label){
+  const b=document.getElementById("pv-btn-"+uid);
+  if(b)b.textContent=label;
+}
+function ensurePreviewVisible(slot){
+  const r=slot.getBoundingClientRect();
+  // Minimal scroll: only move if the preview top is off-screen or
+  // barely peeking in at the bottom, so the list position is kept.
+  if(r.top<0)window.scrollBy({top:r.top-8,behavior:"smooth"});
+  else if(r.top>window.innerHeight-160)
+    window.scrollBy({top:r.top-Math.min(160,window.innerHeight*0.25),
+      behavior:"smooth"});
+}
+async function fillPreview(uid,scroll){
+  const f=(state.files||[]).find(x=>x.update_id===uid);if(!f)return;
+  const slot=document.getElementById("file-preview-"+uid);if(!slot)return;
+  const idx=fileListShown.indexOf(uid);
+  const head=`<div class="file-preview-head">
+    <span class="ttl">${FILE_ICON[f.kind]||"📦"} ${esc(f.file_name||"")}</span>
+    <button class="btn ghost small" onclick="stepPreview(-1)" ${idx<=0?"disabled":""}>◀ 이전</button>
+    <button class="btn ghost small" onclick="stepPreview(1)" ${idx<0||idx>=fileListShown.length-1?"disabled":""}>다음 ▶</button>
+    <button class="btn ghost small" onclick="closePreview()">닫기 ✕</button></div>`;
+  slot.innerHTML=`<div class="file-preview">${head}<div class="sub">불러오는 중…</div></div>`;
+  if(scroll)ensurePreviewVisible(slot);
+  try{
+    const inner=await previewInner(f);
+    if(openPreviewId!==uid)return; // switched away while loading
+    slot.innerHTML=`<div class="file-preview">${head}${inner}</div>`;
+    if(scroll)ensurePreviewVisible(slot);
+  }catch(e){
+    if(openPreviewId!==uid)return;
+    slot.innerHTML=`<div class="file-preview">${head}
+      <div class="sub">미리보기 실패: ${esc(e.message)}</div></div>`;
+  }
+}
+function openPreview(uid){
+  if(openPreviewId!=null&&openPreviewId!==uid){
+    const old=document.getElementById("file-preview-"+openPreviewId);
+    if(old){stopPreviewMedia(old);old.innerHTML="";}
+    setPreviewBtn(openPreviewId,"👁️ 미리보기");
+  }
+  openPreviewId=uid;
+  setPreviewBtn(uid,"🙈 접기");
+  fillPreview(uid,true);
+}
+function closePreview(){
+  if(openPreviewId==null)return;
+  const slot=document.getElementById("file-preview-"+openPreviewId);
+  if(slot){stopPreviewMedia(slot);slot.innerHTML="";}
+  setPreviewBtn(openPreviewId,"👁️ 미리보기");
+  openPreviewId=null;
+}
+function togglePreview(uid){
+  if(openPreviewId===uid)closePreview();else openPreview(uid);
+}
+function stepPreview(dir){
+  const idx=fileListShown.indexOf(openPreviewId);
+  const next=fileListShown[idx+dir];
+  if(next!=null)openPreview(next);
 }
 async function previewFile(uid,boxId){
+  // Decision-card evidence preview (already inline in its card).
+  if(!boxId){togglePreview(uid);return;}
   const f=(state.files||[]).find(x=>x.update_id===uid);if(!f)return;
-  const box=document.getElementById(boxId||"file-preview");
-  const headers=token?{Authorization:"Bearer "+token}:{};
+  const box=document.getElementById(boxId);if(!box)return;
   try{
-    let inner="";
-    if(f.kind==="image"||f.kind==="video"||f.kind==="audio"){
-      // Stream via session cookie (Range/seek works, no token in URL,
-      // no full download first). Ensure the cookie exists first.
-      if(token)await fetch("/session",{method:"POST",headers:{...headers,"Content-Type":"application/json"},body:"{}"}).catch(()=>{});
-      const url=`/files/${uid}?inline=1`;
-      inner=f.kind==="image"?`<img src="${url}" style="max-width:100%;border-radius:10px">`
-        :f.kind==="video"?`<video src="${url}" controls preload="metadata" style="max-width:100%;border-radius:10px"></video>`
-        :`<audio src="${url}" controls preload="metadata" style="width:100%"></audio>`;
-    }else{
-    const r=await fetch(`/files/${uid}?inline=1`,{headers});
-    if(!r.ok)throw new Error(r.status);
-      const text=await r.text();
-      inner=f.ext===".md"?`<div class="body">${md(text)}</div>`
-        :`<pre style="white-space:pre-wrap;word-break:break-word">${esc(text.slice(0,50000))}</pre>`;
-    }
+    const inner=await previewInner(f);
     box.innerHTML=`<div class="panel"><h3>${FILE_ICON[f.kind]||"📦"} ${esc(f.file_name||"")}
       <button class="btn ghost small" style="float:right" onclick="this.closest('.panel').remove()">닫기</button></h3>
       ${inner}</div>`;
-    box.scrollIntoView({behavior:"smooth",block:"start"});
   }catch(e){alert("미리보기 실패: "+e.message)}
 }
 
