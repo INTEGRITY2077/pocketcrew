@@ -40,12 +40,8 @@ except ImportError:  # gateway.py copied on its own
 # Seed agents: id -> (name, role, department, parent_id, icon).
 # More agents (video production etc.) register at runtime via POST /agents.
 AGENTS = {
-    "owner": ("정우석", "이사회 · 최종 승인", "경영", None, "👑"),
-    "mongsil": ("몽실이", "코디네이터 · 계획과 정리", "경영", "owner", "☁️"),
-    "pickle": ("블루베리", "자기 과제를 직접 구조화해 실행하는 에이전트", "실행", "mongsil", "🫐"),
-    "pickle-2": ("바나나", "자기 과제를 직접 구조화해 실행하는 에이전트", "실행", "mongsil", "🍌"),
-    "macbook-hermes": ("맥북 헤르메스", "개발 담당 · 맥북", "개발", "mongsil", "🪽"),
-    "home-server": ("집 서버(main)", "인프라", "인프라", "mongsil", "🖥️"),
+    "owner": ("Owner", "최종 승인", "경영", None, "👑"),
+    "coordinator": ("Coordinator", "계획과 정리 · 분업 조율", "경영", "owner", "🧭"),
 }
 AGENT_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,40}$")
 
@@ -70,14 +66,11 @@ def load_tokens():
 
 def load_token_hashes():
     """Map sha256(token) -> agent_id. Reloaded per request so tokens can
-    be rotated without a restart. Pairing-issued agent tokens live only
-    as SHA-256 hashes in the agent_tokens table; a DB hash supersedes
-    any legacy tokens.json entry for the same agent (reissue revokes
-    the old token)."""
+    be rotated by editing tokens.json without a restart."""
     try:
         data = json.loads(TOKENS_PATH.read_text())
     except (OSError, ValueError):
-        data = {}
+        return {}
     db_hashes = {}
     try:
         with db() as conn:
@@ -88,7 +81,7 @@ def load_token_hashes():
     out = {}
     for agent_id, token in data.items():
         if agent_id in db_hashes:
-            continue
+            continue  # pairing reissue revoked the legacy token
         if AGENT_ID_RE.match(agent_id) and isinstance(token, str) and token:
             out[hashlib.sha256(token.encode()).hexdigest()] = agent_id
     for agent_id, digest in db_hashes.items():
@@ -105,23 +98,46 @@ def known_agent(agent_id):
                             (agent_id,)).fetchone() is not None
 
 
-def is_admin(agent_id):
-    if agent_id == "owner":
-        return True
-    if not agent_id:
+# Agents that only display status (owner, infra heartbeat) cannot take
+# work. Instructions addressed to them are rerouted to the coordinator
+# instead of rotting as pending jobs nobody can claim.
+NON_WORKING_AGENTS = {"owner", "home-server"}
+
+
+def agent_can_work(agent_id):
+    if not agent_id or agent_id in NON_WORKING_AGENTS:
         return False
     with db() as conn:
-        row = conn.execute("SELECT is_admin FROM agents WHERE id=?",
+        row = conn.execute("SELECT can_work FROM agents WHERE id=?",
                            (agent_id,)).fetchone()
-    return bool(row and row[0])
+    if row is None:
+        return False
+    return row[0] is None or bool(row[0])
 
 
-def audit(actor, action, target=None, detail=""):
-    with _lock, db() as conn:
-        conn.execute(
-            "INSERT INTO admin_audit(actor,action,target,detail,created_at)"
-            " VALUES(?,?,?,?,?)",
-            (actor, action, target, str(detail)[:500], now_iso()))
+def coordinator_id(exclude=None):
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT id, can_work FROM agents ORDER BY"
+            " CASE id WHEN 'mongsil' THEN 0 WHEN 'coordinator' THEN 0"
+            " ELSE 1 END, id").fetchall()
+    for aid, can in rows:
+        if aid != exclude and aid not in NON_WORKING_AGENTS \
+                and (can is None or bool(can)):
+            return aid
+    return None
+
+
+def workable_assignee(agent_id, author=None):
+    """Return (assignee, rerouted_from). Non-working assignees fall back
+    to the coordinator so instructions never land on a display-only
+    agent."""
+    if agent_can_work(agent_id):
+        return agent_id, None
+    coord = coordinator_id(exclude=author)
+    if coord and coord != agent_id:
+        return coord, agent_id
+    return agent_id, None
 
 
 def db():
@@ -182,20 +198,6 @@ def init_db():
             status TEXT NOT NULL DEFAULT 'pending',
             created_at REAL NOT NULL
         );
-        CREATE TABLE IF NOT EXISTS agent_tokens (
-            agent_id TEXT PRIMARY KEY,
-            token_hash TEXT NOT NULL,
-            issued_at TEXT NOT NULL,
-            source TEXT NOT NULL DEFAULT 'pairing'
-        );
-        CREATE TABLE IF NOT EXISTS admin_audit (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            actor TEXT NOT NULL,
-            action TEXT NOT NULL,
-            target TEXT,
-            detail TEXT NOT NULL DEFAULT '',
-            created_at TEXT NOT NULL
-        );
         CREATE TABLE IF NOT EXISTS messages (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             from_agent TEXT NOT NULL,
@@ -214,26 +216,33 @@ def init_db():
             if col not in job_cols:
                 conn.execute(f"ALTER TABLE jobs ADD COLUMN {col} {ddl}")
         cols = {r[1] for r in conn.execute("PRAGMA table_info(agents)")}
-        for col in ("role", "department", "parent_id", "icon", "tf"):
+        if "can_work" not in cols:
+            conn.execute("ALTER TABLE agents ADD COLUMN"
+                         " can_work INTEGER NOT NULL DEFAULT 1")
+            conn.execute("UPDATE agents SET can_work=0"
+                         " WHERE id IN ('owner','home-server')")
+        for col in ("role", "department", "parent_id", "icon", "tf", "machine"):
             if col not in cols:
                 conn.execute(f"ALTER TABLE agents ADD COLUMN {col} TEXT")
-        if "last_activity" not in cols:
-            conn.execute("ALTER TABLE agents ADD COLUMN last_activity TEXT")
-        if "is_admin" not in cols:
-            conn.execute("ALTER TABLE agents ADD COLUMN"
-                         " is_admin INTEGER NOT NULL DEFAULT 0")
-        pcols = {r[1] for r in conn.execute("PRAGMA table_info(pairings)")}
-        for col, ddl in (("requested_by", "TEXT"),
-                         ("requested_at", "REAL"),
-                         ("decided_by", "TEXT"),
-                         ("decided_at", "REAL"),
-                         ("agent_id", "TEXT"),
-                         ("agent_name", "TEXT"),
-                         ("agent_role", "TEXT"),
-                         ("agent_department", "TEXT"),
-                         ("agent_icon", "TEXT")):
-            if col not in pcols:
-                conn.execute(f"ALTER TABLE pairings ADD COLUMN {col} {ddl}")
+        conn.execute("CREATE TABLE IF NOT EXISTS usage_daily ("
+                     "agent_id TEXT NOT NULL, day TEXT NOT NULL,"
+                     " tokens INTEGER NOT NULL DEFAULT 0,"
+                     " PRIMARY KEY(agent_id, day))")
+        conn.execute("CREATE TABLE IF NOT EXISTS usage_reports ("
+                     "agent_id TEXT NOT NULL, report_id TEXT NOT NULL,"
+                     " day TEXT NOT NULL, tokens INTEGER NOT NULL,"
+                     " PRIMARY KEY(agent_id, report_id))")
+        pair_cols = {r[1] for r in conn.execute("PRAGMA table_info(pairings)")}
+        for col in ("agent_id", "agent_name", "agent_role",
+                    "agent_department", "agent_icon", "requested_by",
+                    "decided_by"):
+            if col not in pair_cols:
+                conn.execute(f"ALTER TABLE pairings ADD COLUMN {col} TEXT")
+        if "decided_at" not in pair_cols:
+            conn.execute("ALTER TABLE pairings ADD COLUMN decided_at REAL")
+        conn.execute("CREATE TABLE IF NOT EXISTS agent_tokens ("
+                     "agent_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL,"
+                     " issued_at TEXT, source TEXT)")
         for agent_id, (name, role, dept, parent, icon) in AGENTS.items():
             conn.execute(
                 "INSERT INTO agents(id,name,role,department,parent_id,icon)"
@@ -250,26 +259,11 @@ def row_dict(row):
     return dict(row) if row is not None else None
 
 
-def touch_agent(agent_id, status=None, current_job="keep", activity=None):
-    """Any authenticated API activity counts as a heartbeat signal:
-    last_seen refreshes on every request, so an agent that is polling
-    jobs, claiming, posting blocks or messages stays online without a
-    separate heartbeat script (and without extra token cost). Write
-    activity also flips an idle agent to working."""
+def touch_agent(agent_id, status=None, current_job="keep"):
     with _lock, db() as conn:
-        if activity:
-            conn.execute(
-                "UPDATE agents SET last_seen=?, last_activity=?"
-                " WHERE id=?", (now_iso(), activity[:120], agent_id))
-            if (agent_id != "owner" and status is None
-                    and not activity.startswith("GET ")):
-                conn.execute(
-                    "UPDATE agents SET status='working'"
-                    " WHERE id=? AND status='idle'", (agent_id,))
         if status is None and current_job == "keep":
-            if not activity:
-                conn.execute("UPDATE agents SET last_seen=? WHERE id=?",
-                             (now_iso(), agent_id))
+            conn.execute("UPDATE agents SET last_seen=? WHERE id=?",
+                         (now_iso(), agent_id))
         elif current_job == "keep":
             conn.execute("UPDATE agents SET last_seen=?, status=? WHERE id=?",
                          (now_iso(), status, agent_id))
@@ -347,7 +341,7 @@ def feedback_harness_body(job, kind, message):
 7. 실행 중에는 일감마다 실행블록으로 보고해줘: 아웃풋은 POST /jobs/{{id}}/updates {{type:"output",title,url}} 또는 파일 업로드 POST /jobs/{{id}}/files?name=파일명 (raw body), 의사결정이 필요하면 type:"decision"에 선택지와 권장안을 적어 주인 결정을 받아줘, 의견·권장안은 type:"opinion", 멈추면 type:"blocker"에 멈춘 이유와 필요한 것을 적어줘. 아웃풋 없이 스토리·태스크를 complete할 수 없고, 열린 블로커·의사결정이 있으면 완료가 막혀.
 8. 주인에게 돌아가는 모든 피드백·답변은 실행블록으로 구조화해서 원래 일감에 올려줘: 답변은 type:'answer', 결과물은 type:'output'(링크/파일), 결정이 필요하면 type:'decision'(선택지+권장안), 의견·권장안은 type:'opinion', 멈추면 type:'blocker'(멈춘 이유+필요한 것). 평문 댓글로만 답하지 마. 분할이 끝나면 이 일감을 complete하고 result에 구조 요약(하위 개수, 담당 분업, 마감 일정, 검수기준)을 적어줘. 주인 피드백에 대한 답도 함께 적어줘.
 
-[API] 주소 https://gw.zaq1.kr, 인증 Authorization: Bearer <네 토큰>
+[API] 주소는 배포 환경의 게이트웨이 주소, 인증 Authorization: Bearer <네 토큰>
 - 생성 POST /jobs {{to_agent,title,body,kind,parent_id,acceptance,due_date,sprint,points,tf,blocked_by,idempotency_key}}
 - 수정 PATCH /jobs/{{id}} {{to_agent는 수정 불가, parent_id,kind,due_date,acceptance,sprint,points,tf,blocked_by}}
 - 조회 GET /jobs, GET /agents / 피드백 POST /jobs/{{id}}/feedback
@@ -362,12 +356,10 @@ def notify_agent(agent_id, text):
     Both unset = no-op; agents then discover work by polling."""
     cmd = os.environ.get("GW_NOTIFY_CMD", "").strip()
     webhook = os.environ.get("GW_NOTIFY_WEBHOOK", "").strip()
+    if not cmd and not webhook:
+        return
     def run():
         try:
-            if agent_id.startswith("herdr-"):
-                # Push into the Herdr terminal so idle agents wake up.
-                subprocess.run(["hc", "send", agent_id[len("herdr-"):], text],
-                               capture_output=True, timeout=20)
             if cmd:
                 subprocess.run([*cmd.split(), agent_id, text],
                                capture_output=True, timeout=20)
@@ -384,9 +376,12 @@ def notify_agent(agent_id, text):
     threading.Thread(target=run, daemon=True).start()
 
 
-def spawn_feedback_task(job, author, kind, message):
-    """Turn owner feedback into a decomposition task for the assignee."""
-    assignee = job["to_agent"]
+def spawn_feedback_task(job, author, kind, message, assignee=None):
+    """Turn owner feedback into a decomposition task for the assignee.
+    assignee overrides the job's assignee (takeover when offline)."""
+    assignee = assignee or job["to_agent"]
+    assignee, _rerouted = workable_assignee(assignee, author)
+    takeover = bool(assignee and assignee != job["to_agent"])
     if assignee in ("owner", author):
         return None
     jk = job.get("kind") or "task"
@@ -396,7 +391,7 @@ def spawn_feedback_task(job, author, kind, message):
         return None
     import hashlib
     key = "fb-" + hashlib.sha1(
-        f"{job['id']}:{kind}:{message}".encode()).hexdigest()[:16]
+        f"{job['id']}:{kind}:{assignee}:{message}".encode()).hexdigest()[:16]
     ts = now_iso()
     try:
         with _lock, db() as conn:
@@ -406,8 +401,10 @@ def spawn_feedback_task(job, author, kind, message):
                 "points,acceptance,tf,due_date)"
                 " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (author, assignee,
-                 f"[피드백 반영] #{job['id']} {job['title'][:80]} 쪼개기·분업 세팅",
-                 feedback_harness_body(job, kind, message), "pending",
+                 f"[{'이어받기' if takeover else '피드백 반영'}] #{job['id']} {job['title'][:80]} 쪼개기·분업 세팅",
+                 (f"원래 담당({job['to_agent']}) 대신 이어받아 처리해줘.\n\n"
+                  if takeover else "")
+                 + feedback_harness_body(job, kind, message), "pending",
                  key, ts, ts, parent_id, child_kind, "이번 스프린트", 2,
                  "하위 구조·분업·마감·검수기준이 등록되고 요약이 회신됨",
                  job.get("tf"), job.get("due_date")))
@@ -524,6 +521,8 @@ def compute_insights():
         updates = [row_dict(r) for r in conn.execute(
             "SELECT * FROM job_updates ORDER BY id")]
         agents = [row_dict(r) for r in conn.execute("SELECT * FROM agents")]
+        messages = [row_dict(r) for r in conn.execute(
+            "SELECT * FROM messages ORDER BY id")]
     by_id = {j["id"]: j for j in jobs}
     agent_name = {a["id"]: a["name"] for a in agents}
     open_statuses = ("pending_approval", "pending", "claimed", "running")
@@ -595,6 +594,24 @@ def compute_insights():
             "detail": detail, "suggestion": suggestion,
             "job_id": job_id, "agent": agent, "count": count})
 
+    # Instruction follow-ups nobody claimed: "대기 중" must mean the
+    # agent can actually start, so stale pending instructions surface
+    # as their own bottleneck with a renotify path in the feed.
+    for j in live:
+        if j["status"] != "pending":
+            continue
+        if not (j["title"] or "").startswith(("[이어받기]", "[피드백 반영]")):
+            continue
+        age = _age_hours(j["created_at"], now)
+        if age is None or age < 0.5:
+            continue
+        add("stale_instruction", 4,
+            f"⏰ 지시가 아직 착수 안 됐어요: {j['title'][:70]}",
+            f"#{j['id']} 담당 {agent_name.get(j['to_agent'], j['to_agent'])}, "
+            f"{int(age * 60)}분째 대기 중이에요.",
+            "피드에서 재알림을 보내거나, 대기 중인 다른 에이전트에게 "
+            "다시 지시해 주세요.",
+            job_id=j["id"], agent=j["to_agent"])
     for u in open_blockers:
         job = by_id.get(u["job_id"], {})
         age = _age_hours(u["created_at"], now)
@@ -670,6 +687,86 @@ def compute_insights():
             "세팅해요.",
             job_id=j["id"], agent=j["to_agent"])
     bottlenecks.sort(key=lambda b: (-b["severity"], b["job_id"] or 0))
+
+    # Comment feed per bottleneck: owner instructions, follow-up jobs,
+    # agent execution blocks and collab replies, chronological. This is
+    # what the dashboard renders under each bottleneck card so the owner
+    # can see what was asked and how it is being handled.
+    def _feed_for(b):
+        items = []
+        jid, agent = b.get("job_id"), b.get("agent")
+        related, followups = set(), set()
+        if jid and jid in by_id:
+            related.add(jid)
+            related.update(d["id"] for d in descendants(by_id[jid]))
+            pat = re.compile(r"\[(이어받기|피드백 반영)\] #%d\b" % jid)
+            if (by_id[jid]["title"] or "").startswith(
+                    ("[이어받기]", "[피드백 반영]")):
+                followups.add(jid)
+            for j in jobs:
+                if pat.match(j["title"] or ""):
+                    followups.add(j["id"])
+                    related.add(j["id"])
+                    related.update(d["id"] for d in descendants(j))
+        marker = f"[병목 지시] {b['title']}"
+        seen_instruction = False
+        for m in messages:
+            body = m.get("body") or ""
+            hit = m.get("job_id") in related or marker in body
+            if (not hit and not jid and agent and seen_instruction
+                    and m.get("job_id") is None
+                    and m.get("from_agent") == agent
+                    and m.get("to_agent") in (None, "owner")):
+                hit = True  # agent collab reply after the instruction
+            if not hit:
+                continue
+            if marker in body:
+                seen_instruction = True
+            items.append({
+                "kind": "instruction" if "[병목 지시]" in body else "message",
+                "at": m["created_at"], "agent": m["from_agent"],
+                "to_agent": m.get("to_agent"), "job_id": m.get("job_id"),
+                "title": "", "body": body[:600], "status": None})
+        for u in updates:
+            if u["job_id"] in related:
+                items.append({
+                    "kind": "update", "at": u["created_at"],
+                    "agent": u["agent"], "to_agent": None,
+                    "job_id": u["job_id"], "title": u.get("title") or "",
+                    "body": (u.get("body") or "")[:600],
+                    "status": u.get("status"), "update_type": u["type"],
+                    "update_id": u["id"], "url": u.get("url"),
+                    "file_name": u.get("file_name"),
+                    "resolution": u.get("resolution")})
+        for j in jobs:
+            if j["id"] in followups:
+                stale = None
+                if j["status"] == "pending":
+                    try:
+                        age = (datetime.now().astimezone()
+                               - datetime.fromisoformat(j["created_at"])
+                               ).total_seconds() / 60
+                        if age >= 30:
+                            stale = int(age)
+                    except (ValueError, TypeError):
+                        pass
+                items.append({
+                    "kind": "job", "at": j["created_at"],
+                    "agent": j["to_agent"], "to_agent": j["to_agent"],
+                    "job_id": j["id"], "title": j["title"],
+                    "body": (j.get("result") or j.get("error") or "")[:600],
+                    "status": j["status"], "stale_minutes": stale,
+                    "warning": (f"아직 착수 안 함 · {stale}분째 대기 중"
+                                if stale else None)})
+        rank = {"instruction": 0, "message": 1, "job": 2, "update": 3}
+        items.sort(key=lambda x: (x["at"] or "", rank.get(x["kind"], 9)))
+        return items
+
+    for b in bottlenecks:
+        feed = _feed_for(b)
+        b["feed_count"] = len(feed)
+        b["feed"] = feed[-30:]
+
 
     # goal progress + status distribution (for stacked bars)
     blocked_job_ids = {u["job_id"] for u in open_blockers}
@@ -960,7 +1057,7 @@ def export_excalidraw(jobs):
             if dep in by_id:
                 arrow(dep, j["id"], color="#e03131", dashed=True)
     return {"type": "excalidraw", "version": 2,
-            "source": "working-ai-gateway", "elements": elements,
+            "source": "pocketcrew-gateway", "elements": elements,
             "appState": {"gridSize": None, "viewBackgroundColor": "#ffffff"},
             "files": {}}
 
@@ -1004,7 +1101,7 @@ def export_obsidian_zip(jobs):
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        index = ["# 일하는 AI — 목표 구조", ""]
+        index = ["# PocketCrew — 목표 구조", ""]
         for j in jobs:
             if (j.get("kind") or "task") == "goal":
                 index.append(f"- [[{note_name(j)[:-3]}]]")
@@ -1019,7 +1116,7 @@ def export_obsidian_zip(jobs):
                      f"tf: {j.get('tf') or ''}",
                      f"sprint: {j.get('sprint') or ''}",
                      f"due: {j.get('due_date') or ''}",
-                     "tags: [working-ai]",
+                     "tags: [pocketcrew]",
                      "---", "",
                      f"# {_node_label(j)}", ""]
             if parent:
@@ -1056,12 +1153,76 @@ def export_obsidian_zip(jobs):
 
 
 
-# --- browser session cookie + local service proxy (added 2026-12-16) ---
-# Mobile browsers/PWAs cannot attach Bearer tokens to plain navigations or
-# downloads, and blob: downloads are unreliable there. A signed session
-# cookie lets direct links (file download, proxied local services) work.
+def record_usage(agent_id, body):
+    """Incremental token usage. Send {"tokens_delta": N, "report_id": "..."}.
+    report_id (unique per agent) makes retries idempotent; without it the
+    delta is simply added. Returns tokens added (0 = duplicate/invalid)."""
+    if not isinstance(body, dict):
+        return 0
+    raw = body.get("tokens_delta", body.get("tokens"))
+    if raw is None:
+        return 0
+    try:
+        delta = int(raw)
+    except (TypeError, ValueError):
+        return 0
+    if delta <= 0:
+        return 0
+    delta = min(delta, 10**12)
+    report_id = str(body.get("report_id") or "")[:120]
+    day = datetime.now().astimezone().date().isoformat()
+    with _lock, db() as conn:
+        if report_id:
+            cur = conn.execute(
+                "INSERT OR IGNORE INTO usage_reports(agent_id,report_id,day,tokens)"
+                " VALUES(?,?,?,?)", (agent_id, report_id, day, delta))
+            if not cur.rowcount:
+                return 0
+        conn.execute(
+            "INSERT INTO usage_daily(agent_id,day,tokens) VALUES(?,?,?)"
+            " ON CONFLICT(agent_id,day) DO UPDATE SET tokens=tokens+excluded.tokens",
+            (agent_id, day, delta))
+    return delta
+
+
+def enrich_agents(rows):
+    """Add decision_waiting (open decision blocks on assigned jobs) and
+    usage {day,week,month,year} token sums to agent rows."""
+    from datetime import timedelta
+    today = datetime.now().astimezone().date()
+    starts = {"day": today, "week": today - timedelta(days=6),
+              "month": today.replace(day=1), "year": today.replace(month=1, day=1)}
+    with db() as conn:
+        waiting = dict(conn.execute(
+            "SELECT j.to_agent, COUNT(*) FROM job_updates u"
+            " JOIN jobs j ON j.id=u.job_id"
+            " WHERE u.type='decision' AND u.status='open'"
+            " GROUP BY j.to_agent").fetchall())
+        usage = {}
+        for aid, day, tokens in conn.execute(
+                "SELECT agent_id, day, tokens FROM usage_daily WHERE day>=?",
+                (starts["year"].isoformat(),)):
+            u = usage.setdefault(aid, {"day": 0, "week": 0, "month": 0, "year": 0})
+            for period, start in starts.items():
+                if day >= start.isoformat():
+                    u[period] += tokens
+    for r in rows:
+        r["can_work"] = bool(r.get("can_work", 1)) \
+            and r["id"] not in NON_WORKING_AGENTS
+        r["decision_waiting"] = waiting.get(r["id"], 0)
+        u = usage.get(r["id"])
+        r["usage"] = u if u and any(u.values()) else None
+    return rows
+
+
+
+# -- browser session cookie -------------------------------------------------
+# Pairing approval sets a signed, HttpOnly session cookie (30 days,
+# sliding renewal via POST /session) so the owner stays logged in on a
+# public-address device even if localStorage is cleared. The Bearer
+# token still works for agents and API clients.
 SESSION_SECRET_PATH = BASE / ".session-secret"
-PROXY_SERVICES = {18188: ("127.0.0.1", 18188)}  # allowlist: ComfyUI
+
 
 def _session_secret():
     try:
@@ -1072,12 +1233,14 @@ def _session_secret():
         SESSION_SECRET_PATH.chmod(0o600)
         return secret
 
+
 def make_session(agent, days=30):
     exp = int(time.time()) + days * 86400
     payload = f"{agent}.{exp}"
     sig = hmac.new(_session_secret(), payload.encode(),
                    hashlib.sha256).hexdigest()
     return f"{payload}.{sig}"
+
 
 def verify_session(value):
     try:
@@ -1091,259 +1254,40 @@ def verify_session(value):
         return None
 
 
-# ===== Obsidian-style links / backlinks / graph =====
-_WIKI_RE = re.compile(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]")
-_MENTION_RE = re.compile(r"(?<![\w#])#(\d+)\b")
-
-def _norm_key(text):
-    return re.sub(r"\s+", " ", str(text or "").strip().lower())
-
-def _link_index(conn):
-    jobs = [row_dict(r) for r in conn.execute(
-        "SELECT id,title,kind,status,parent_id,blocked_by,to_agent,from_agent,"
-        "body,result,created_at FROM jobs ORDER BY id")]
-    updates = [row_dict(r) for r in conn.execute(
-        "SELECT id,job_id,agent,type,title,body,file_name,created_at"
-        " FROM job_updates ORDER BY id")]
-    messages = [row_dict(r) for r in conn.execute(
-        "SELECT id,from_agent,to_agent,job_id,body,created_at"
-        " FROM messages ORDER BY id")]
-    agents = [row_dict(r) for r in conn.execute(
-        "SELECT id,name,icon,department,role,status,last_seen FROM agents")]
-    job_by_id = {j["id"]: j for j in jobs}
-    title_map = {}
-    for j in jobs:
-        title_map.setdefault(_norm_key(j["title"]), j)
-    file_map = {}
-    files = []
-    for u in updates:
-        if u.get("file_name"):
-            files.append({"update_id": u["id"], "job_id": u["job_id"],
-                          "name": u["file_name"], "agent": u["agent"],
-                          "created_at": u["created_at"]})
-            file_map.setdefault(_norm_key(u["file_name"]), u)
-    agent_map = {}
-    for a in agents:
-        agent_map[_norm_key(a["id"])] = a
-        agent_map[_norm_key(a["name"])] = a
-
-    def resolve(raw):
-        text = raw.strip()
-        m = re.fullmatch(r"#?(\d+)", text)
-        if m and int(m.group(1)) in job_by_id:
-            j = job_by_id[int(m.group(1))]
-            return {"type": "job", "id": j["id"], "title": j["title"]}
-        key = _norm_key(text)
-        if key in title_map:
-            j = title_map[key]
-            return {"type": "job", "id": j["id"], "title": j["title"]}
-        if key in file_map:
-            u = file_map[key]
-            return {"type": "file", "id": u["id"], "title": u["file_name"],
-                    "job_id": u["job_id"]}
-        if key in agent_map:
-            a = agent_map[key]
-            return {"type": "agent", "id": a["id"], "title": a["name"]}
-        return {"type": "missing", "id": None, "title": text}
-
-    links = []
-    def scan(text, source):
-        if not text:
-            return
-        # Strip mermaid/excalidraw fences so diagram code is not scanned.
-        cleaned = re.sub(r"```(?:mermaid|excalidraw)\s*\n[\s\S]*?```", " ", text)
-        seen_spans = []
-        for m in _WIKI_RE.finditer(cleaned):
-            seen_spans.append(m.span())
-            target = resolve(m.group(1))
-            links.append({**source, "raw": m.group(0),
-                          "label": (m.group(2) or m.group(1)).strip(),
-                          "kind": "wiki", "target": target})
-        for m in _MENTION_RE.finditer(cleaned):
-            if any(a <= m.start() < b for a, b in seen_spans):
-                continue
-            jid = int(m.group(1))
-            if jid in job_by_id:
-                links.append({**source, "raw": m.group(0),
-                              "label": m.group(0), "kind": "mention",
-                              "target": {"type": "job", "id": jid,
-                                         "title": job_by_id[jid]["title"]}})
-
-    for j in jobs:
-        src = {"source_type": "job", "source_job_id": j["id"],
-               "source_title": j["title"], "source_agent": j["from_agent"]}
-        scan(j.get("body"), src)
-        scan(j.get("result"), src)
-    for u in updates:
-        src = {"source_type": "update", "source_job_id": u["job_id"],
-               "source_update_id": u["id"],
-               "source_title": (job_by_id.get(u["job_id"]) or {}).get("title", ""),
-               "source_agent": u["agent"]}
-        scan(u.get("title"), src)
-        scan(u.get("body"), src)
-    for msg in messages:
-        src = {"source_type": "message", "source_job_id": msg.get("job_id"),
-               "source_message_id": msg["id"],
-               "source_title": (job_by_id.get(msg.get("job_id")) or {}).get("title", "협업방"),
-               "source_agent": msg["from_agent"]}
-        scan(msg.get("body"), src)
-    return {"jobs": jobs, "updates": updates, "messages": messages,
-            "agents": agents, "files": files, "links": links,
-            "job_by_id": job_by_id}
-
-def _ancestors(job, job_by_id):
-    chain, cur, guard = [], job, 0
-    while cur and guard < 20:
-        chain.insert(0, {"id": cur["id"], "title": cur["title"],
-                         "kind": cur.get("kind")})
-        cur = job_by_id.get(cur.get("parent_id"))
-        guard += 1
-    return chain
-
-def links_payload():
-    with db() as conn:
-        idx = _link_index(conn)
-    targets = {}
-    for j in idx["jobs"]:
-        targets[_norm_key(j["title"])] = {"type": "job", "id": j["id"],
-                                          "title": j["title"]}
-    for f in idx["files"]:
-        targets.setdefault(_norm_key(f["name"]),
-                           {"type": "file", "id": f["update_id"],
-                            "title": f["name"], "job_id": f["job_id"]})
-    for a in idx["agents"]:
-        targets[_norm_key(a["id"])] = {"type": "agent", "id": a["id"],
-                                       "title": a["name"]}
-        targets[_norm_key(a["name"])] = {"type": "agent", "id": a["id"],
-                                         "title": a["name"]}
-    return {"targets": targets, "links": idx["links"], "files": idx["files"]}
-
-def backlinks_payload(job_id):
-    with db() as conn:
-        idx = _link_index(conn)
-    job = idx["job_by_id"].get(job_id)
-    if job is None:
-        return None
-    inbound = [l for l in idx["links"]
-               if l["target"]["type"] == "job" and l["target"]["id"] == job_id
-               and not (l["source_type"] == "job"
-                        and l["source_job_id"] == job_id)]
-    outbound = [l for l in idx["links"] if l["source_job_id"] == job_id]
-    attachments = [f for f in idx["files"] if f["job_id"] == job_id]
-    file_mentions = []
-    for f in attachments:
-        for l in idx["links"]:
-            if (l["target"]["type"] == "file"
-                    and l["target"]["id"] == f["update_id"]
-                    and l["source_job_id"] != job_id):
-                file_mentions.append({**l, "file_name": f["name"]})
-    children = [{"id": j["id"], "title": j["title"], "kind": j.get("kind"),
-                 "status": j["status"], "to_agent": j["to_agent"]}
-                for j in idx["jobs"] if j.get("parent_id") == job_id]
-    return {"job": {k: job.get(k) for k in
-                    ("id", "title", "kind", "status", "parent_id",
-                     "to_agent", "from_agent")},
-            "breadcrumb": _ancestors(job, idx["job_by_id"]),
-            "backlinks": inbound, "outbound": outbound,
-            "attachments": attachments, "file_mentions": file_mentions,
-            "children": children}
-
-def graph_payload(goal_id=None, agent_id=None):
-    with db() as conn:
-        idx = _link_index(conn)
-    jobs = [j for j in idx["jobs"] if j["status"] != "cancelled"]
-    if goal_id:
-        keep = set()
-        stack = [goal_id]
-        children = {}
-        for j in jobs:
-            children.setdefault(j.get("parent_id"), []).append(j["id"])
-        while stack:
-            cur = stack.pop()
-            if cur in keep:
-                continue
-            keep.add(cur)
-            stack.extend(children.get(cur, []))
-        jobs = [j for j in jobs if j["id"] in keep]
-    if agent_id:
-        jobs = [j for j in jobs
-                if j["to_agent"] == agent_id or j["from_agent"] == agent_id]
-    job_ids = {j["id"] for j in jobs}
-    nodes, edges, seen_edges = [], [], set()
-    def add_edge(src, dst, kind):
-        key = (src, dst, kind)
-        if src == dst or key in seen_edges:
-            return
-        seen_edges.add(key)
-        edges.append({"source": src, "target": dst, "kind": kind})
-    for j in jobs:
-        nodes.append({"id": f"job:{j['id']}", "type": "job",
-                      "job_id": j["id"], "label": f"#{j['id']} {j['title']}",
-                      "kind": j.get("kind"), "status": j["status"],
-                      "agent": j["to_agent"]})
-        if j.get("parent_id") in job_ids:
-            add_edge(f"job:{j['parent_id']}", f"job:{j['id']}", "parent")
-        try:
-            blockers = json.loads(j.get("blocked_by") or "[]")
-        except (ValueError, TypeError):
-            blockers = []
-        for b in blockers:
-            if b in job_ids:
-                add_edge(f"job:{b}", f"job:{j['id']}", "blocked_by")
-    agent_ids = {j["to_agent"] for j in jobs} | {j["from_agent"] for j in jobs}
-    if agent_id:
-        agent_ids.add(agent_id)
-    for a in idx["agents"]:
-        if a["id"] in agent_ids:
-            nodes.append({"id": f"agent:{a['id']}", "type": "agent",
-                          "agent_id": a["id"],
-                          "label": f"{a.get('icon') or '🤖'} {a['name']}"})
-    for j in jobs:
-        add_edge(f"agent:{j['to_agent']}", f"job:{j['id']}", "assigned")
-    file_nodes = set()
-    for f in idx["files"]:
-        if f["job_id"] in job_ids:
-            fid = f"file:{f['update_id']}"
-            if fid not in file_nodes:
-                file_nodes.add(fid)
-                nodes.append({"id": fid, "type": "file",
-                              "update_id": f["update_id"],
-                              "job_id": f["job_id"],
-                              "label": f"📎 {f['name']}"})
-            add_edge(f"job:{f['job_id']}", fid, "attachment")
-    node_ids = {n["id"] for n in nodes}
-    for l in idx["links"]:
-        src_job = l.get("source_job_id")
-        if src_job not in job_ids:
-            continue
-        t = l["target"]
-        if t["type"] == "job" and t["id"] in job_ids:
-            add_edge(f"job:{src_job}", f"job:{t['id']}", "wiki")
-        elif t["type"] == "file":
-            fid = f"file:{t['id']}"
-            if fid in node_ids:
-                add_edge(f"job:{src_job}", fid, "wiki")
-        elif t["type"] == "agent" and f"agent:{t['id']}" in node_ids:
-            add_edge(f"job:{src_job}", f"agent:{t['id']}", "wiki")
-    return {"nodes": nodes, "edges": edges}
-
+def slugify_agent_name(name):
+    """Name -> agent_id slug. ASCII names slugify directly; Korean or
+    symbol-only names get a stable hash suffix so the same name always
+    maps to the same id (re-login finds the same agent)."""
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:32].strip("-")
+    if len(slug) >= 2:
+        return slug
+    digest = hashlib.sha1(name.encode()).hexdigest()[:6]
+    return f"{slug + '-' if slug else 'agent-'}{digest}"
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "AgentGateway/1.0"
+    server_version = "PocketCrew/1.0"
 
     def log_message(self, fmt, *args):
         pass
 
     # -- helpers ---------------------------------------------------------
-    def send_json(self, code, obj):
+    def send_json(self, code, obj, headers=None):
         body = json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
+
+    def session_cookie(self, agent):
+        secure = ("; Secure" if self.headers.get("X-Forwarded-Proto") == "https"
+                  or self.headers.get("CF-Connecting-IP") else "")
+        return (f"gw_session={make_session(agent)}; Path=/; "
+                f"Max-Age=2592000; HttpOnly; SameSite=Lax{secure}")
 
     def send_download(self, filename, body, ctype):
         import urllib.parse
@@ -1368,14 +1312,15 @@ class Handler(BaseHTTPRequestHandler):
     def auth_agent(self):
         header = self.headers.get("Authorization") or ""
         if DEMO and not header.startswith("Bearer "):
+            self._auth_source = "demo"
             return "owner"
         if not header.startswith("Bearer "):
-            cookie = self.headers.get("Cookie") or ""
-            for part in cookie.split(";"):
+            for part in (self.headers.get("Cookie") or "").split(";"):
                 part = part.strip()
                 if part.startswith("gw_session="):
                     agent = verify_session(part[len("gw_session="):])
                     if agent:
+                        self._auth_source = "session"
                         return agent
             # Owner convenience: direct Tailscale access (no Cloudflare
             # headers, source in the tailnet CGNAT range) counts as owner,
@@ -1386,6 +1331,7 @@ class Handler(BaseHTTPRequestHandler):
                     cidrs = os.environ.get("GW_OWNER_CIDRS", "100.64.0.0/10")
                     if any(ip in ipaddress.ip_network(c.strip())
                            for c in cidrs.split(",") if c.strip()):
+                        self._auth_source = "tailscale"
                         return "owner"
                 except ValueError:
                     pass
@@ -1393,6 +1339,7 @@ class Handler(BaseHTTPRequestHandler):
         digest = hashlib.sha256(header[7:].strip().encode()).hexdigest()
         for known, agent_id in load_token_hashes().items():
             if hmac.compare_digest(digest, known):
+                self._auth_source = "token"
                 return agent_id
         return None
 
@@ -1424,32 +1371,16 @@ class Handler(BaseHTTPRequestHandler):
                     _auth_failures.setdefault(ip, []).append(time.time())
             self.send_json(401, {"error": "unauthorized"})
             return None
-        touch_agent(agent, activity=f"{self.command} "
-                    f"{urlparse(self.path).path}")
+        touch_agent(agent)
         return agent
 
     # -- routes ----------------------------------------------------------
-    def do_HEAD(self):
-        self.do_GET()
-
     def do_GET(self):
         parsed = urlparse(self.path)
         path, qs = parsed.path.rstrip("/") or "/", parse_qs(parsed.query)
         try:
             if path == "/health":
                 return self.send_json(200, {"ok": True, "time": now_iso(), "demo": DEMO})
-            if path.startswith("/vendor/") and path.endswith(".js"):
-                f = BASE / "vendor" / Path(path).name
-                if not f.exists():
-                    return self.send_json(404, {"error": "not found"})
-                body = f.read_bytes()
-                self.send_response(200)
-                self.send_header("Content-Type", "text/javascript")
-                self.send_header("Content-Length", str(len(body)))
-                self.send_header("Cache-Control", "public, max-age=604800")
-                self.end_headers()
-                self.wfile.write(body)
-                return
             if path in ("/manifest.webmanifest", "/sw.js",
                         "/icon-192.png", "/icon-512.png"):
                 f = BASE / path.lstrip("/")
@@ -1485,17 +1416,16 @@ class Handler(BaseHTTPRequestHandler):
             agent = self.require_auth()
             if agent is None:
                 return
-            if path.startswith("/svc/"):
-                return self.proxy_service(agent, parsed)
             if path == "/whoami":
-                return self.send_json(200, {"agent": agent, "demo": DEMO,
-                                            "is_admin": is_admin(agent)})
+                return self.send_json(200, {
+                    "agent": agent, "demo": DEMO,
+                    "auth": getattr(self, "_auth_source", None)})
             if path.startswith("/export/"):
                 goal_id = qs.get("goal_id", [None])[0]
                 jobs = _export_jobs(int(goal_id) if goal_id else None)
                 if path == "/export/obsidian.zip":
                     return self.send_download(
-                        "working-ai-obsidian.zip",
+                        "pocketcrew-obsidian.zip",
                         export_obsidian_zip(jobs), "application/zip")
                 if path == "/export/canvas":
                     return self.send_download(
@@ -1521,42 +1451,12 @@ class Handler(BaseHTTPRequestHandler):
                     {"id": k, "label": v["label"], "desc": v["desc"],
                      "agents": [a[1] for a in v["agents"]]}
                     for k, v in TEMPLATES.items()]})
-            if path == "/pair/pending":
-                if agent != "owner":
-                    return self.send_json(403, {"error": "owner only"})
-                with db() as conn:
-                    rows = [row_dict(r) for r in conn.execute(
-                        "SELECT code,status,requested_by,requested_at,"
-                        "agent_id,agent_name,created_at FROM pairings"
-                        " WHERE created_at>?"
-                        " AND status IN ('pending','pending_owner')"
-                        " ORDER BY created_at DESC",
-                        (time.time() - 600,))]
-                return self.send_json(200, {"pairings": rows})
-            if path == "/admin/audit":
-                if agent != "owner":
-                    return self.send_json(403, {"error": "owner only"})
-                with db() as conn:
-                    rows = [row_dict(r) for r in conn.execute(
-                        "SELECT * FROM admin_audit ORDER BY id DESC"
-                        " LIMIT 100")]
-                return self.send_json(200, {"audit": rows})
             if path == "/agents":
                 with db() as conn:
                     rows = [row_dict(r) for r in conn.execute(
                         "SELECT * FROM agents ORDER BY id")]
-                cutoff = time.time() - 180
-                with db() as conn:
-                    counts = {}
-                    for aid, status, n in conn.execute(
-                            "SELECT to_agent,status,COUNT(*) FROM jobs"
-                            " WHERE status IN ('pending','running','claimed')"
-                            " GROUP BY to_agent,status"):
-                        counts.setdefault(aid, {})[status] = n
+                cutoff = time.time() - 90
                 for r in rows:
-                    c = counts.get(r["id"], {})
-                    r["pending_jobs"] = c.get("pending", 0)
-                    r["running_jobs"] = c.get("running", 0) + c.get("claimed", 0)
                     seen = r.get("last_seen")
                     online = False
                     if seen:
@@ -1565,68 +1465,12 @@ class Handler(BaseHTTPRequestHandler):
                         except ValueError:
                             pass
                     r["online"] = online
-                return self.send_json(200, {"agents": rows})
-            if path.startswith("/agents/") and path.endswith("/tasks"):
-                agent_id = path.split("/")[2]
-                with db() as conn:
-                    row = conn.execute(
-                        "SELECT * FROM agents WHERE id=?",
-                        (agent_id,)).fetchone()
-                    if row is None:
-                        return self.send_json(404, {"error": "agent not found"})
-                    agent_row = row_dict(row)
-                    seen = agent_row.get("last_seen")
-                    online = False
-                    if seen:
-                        try:
-                            online = (datetime.fromisoformat(seen).timestamp()
-                                      > time.time() - 180)
-                        except ValueError:
-                            pass
-                    agent_row["online"] = online
-
-                    def jobs_for(statuses, limit):
-                        marks = ",".join("?" * len(statuses))
-                        rows = [row_dict(r) for r in conn.execute(
-                            "SELECT j.*, p.title AS parent_title,"
-                            " p.kind AS parent_kind FROM jobs j"
-                            " LEFT JOIN jobs p ON p.id = j.parent_id"
-                            f" WHERE j.to_agent=? AND j.status IN ({marks})"
-                            " ORDER BY COALESCE(j.claimed_at, j.created_at) DESC,"
-                            " j.id DESC LIMIT ?",
-                            (agent_id, *statuses, limit))]
-                        return rows
-
-                    running = jobs_for(["running", "claimed"], 20)
-                    pending = jobs_for(["pending", "pending_approval"], 20)
-                    recent_done = jobs_for(["done", "failed"], 5)
-                    current = None
-                    if agent_row.get("current_job"):
-                        crow = conn.execute(
-                            "SELECT j.*, p.title AS parent_title,"
-                            " p.kind AS parent_kind FROM jobs j"
-                            " LEFT JOIN jobs p ON p.id = j.parent_id"
-                            " WHERE j.id=?",
-                            (agent_row["current_job"],)).fetchone()
-                        current = row_dict(crow)
-                return self.send_json(200, {
-                    "agent": agent_row, "current_job": current,
-                    "running": running, "pending": pending,
-                    "recent_done": recent_done})
-            if path == "/links":
-                return self.send_json(200, links_payload())
-            if path == "/graph":
-                goal_id = qs.get("goal_id", [None])[0]
-                return self.send_json(200, graph_payload(
-                    int(goal_id) if goal_id else None,
-                    qs.get("agent", [None])[0]))
-            if path.startswith("/jobs/") and path.endswith("/backlinks"):
-                payload = backlinks_payload(int(path.split("/")[2]))
-                if payload is None:
-                    return self.send_json(404, {"error": "job not found"})
-                return self.send_json(200, payload)
+                return self.send_json(200, {"agents": enrich_agents(rows)})
+            if path == "/files":
+                return self.list_files(qs)
             if path.startswith("/files/"):
-                return self.download_file(int(path.split("/")[2]))
+                return self.download_file(int(path.split("/")[2]),
+                                          inline=qs.get("inline", [""])[0] == "1")
             if path == "/jobs":
                 return self.list_jobs(qs)
             if path.startswith("/jobs/"):
@@ -1641,6 +1485,24 @@ class Handler(BaseHTTPRequestHandler):
                             " ORDER BY id", (job["id"],))]
                     return self.send_json(200, {"updates": rows})
                 return self.send_json(200, {"job": job})
+            if path == "/pair/pending":
+                if agent != "owner":
+                    return self.send_json(403, {"error": "owner only"})
+                with db() as conn:
+                    rows = [row_dict(r) for r in conn.execute(
+                        "SELECT * FROM pairings WHERE status IN"
+                        " ('pending','pending_owner') AND created_at>?"
+                        " ORDER BY created_at", (time.time() - 600,))]
+                    known = {r[0] for r in conn.execute(
+                        "SELECT id FROM agents")}
+                return self.send_json(200, {"pending": [{
+                    "code": r["code"], "agent_id": r.get("agent_id"),
+                    "name": r.get("agent_name"), "status": r["status"],
+                    "existing": r.get("agent_id") in known,
+                    "created_at": r["created_at"],
+                    "expires_in": max(0, int(r["created_at"] + 600
+                                             - time.time())),
+                } for r in rows]})
             if path == "/collab/messages":
                 return self.list_messages(qs, agent)
             return self.send_json(404, {"error": "not found"})
@@ -1697,105 +1559,6 @@ class Handler(BaseHTTPRequestHandler):
             with _new_message:
                 _new_message.wait(timeout=max(0.1, deadline - time.time()))
 
-    def do_PUT(self):
-        parsed = urlparse(self.path)
-        agent = self.require_auth()
-        if agent is None:
-            return
-        if parsed.path.startswith("/svc/"):
-            return self.proxy_service(agent, parsed)
-        return self.send_json(404, {"error": "not found"})
-
-    do_DELETE = do_PUT
-    do_PATCH = do_PUT
-
-    def proxy_service(self, agent, parsed):
-        import http.client, socket, select
-        parts = parsed.path.split("/", 3)  # ['', 'svc', '18188', rest]
-        try:
-            port = int(parts[2])
-        except (IndexError, ValueError):
-            return self.send_json(404, {"error": "unknown service"})
-        target = PROXY_SERVICES.get(port)
-        if target is None:
-            return self.send_json(403, {"error": "service not allowlisted"})
-        rest = "/" + (parts[3] if len(parts) > 3 else "")
-        upstream_path = rest + (("?" + parsed.query) if parsed.query else "")
-        prefix = f"/svc/{port}"
-        # WebSocket relay (ComfyUI /ws)
-        if (self.headers.get("Upgrade") or "").lower() == "websocket":
-            try:
-                up = socket.create_connection(target, timeout=10)
-            except OSError as e:
-                return self.send_json(502, {"error": f"upstream: {e}"})
-            lines = [f"GET {upstream_path} HTTP/1.1"]
-            for k, v in self.headers.items():
-                if k.lower() in ("host", "cookie", "authorization"):
-                    continue
-                lines.append(f"{k}: {v}")
-            lines.append(f"Host: {target[0]}:{target[1]}")
-            up.sendall(("\r\n".join(lines) + "\r\r\n").encode())
-            self.connection.settimeout(None)
-            up.settimeout(None)
-            socks = [self.connection, up]
-            try:
-                while True:
-                    r, _, _ = select.select(socks, [], [], 120)
-                    if not r:
-                        break
-                    for s in r:
-                        data = s.recv(65536)
-                        if not data:
-                            raise ConnectionError("closed")
-                        (up if s is self.connection else self.connection).sendall(data)
-            except (OSError, ConnectionError):
-                pass
-            finally:
-                up.close()
-            self.close_connection = True
-            return
-        length = int(self.headers.get("Content-Length") or 0)
-        body = self.rfile.read(length) if length else None
-        headers = {k: v for k, v in self.headers.items()
-                   if k.lower() not in ("host", "cookie", "authorization",
-                                        "content-length", "connection",
-                                        "accept-encoding")}
-        headers["Host"] = f"{target[0]}:{target[1]}"
-        conn = http.client.HTTPConnection(target[0], target[1], timeout=120)
-        try:
-            conn.request(self.command, upstream_path, body=body, headers=headers)
-            resp = conn.getresponse()
-            data = resp.read()
-        except OSError as e:
-            return self.send_json(502, {"error": f"upstream: {e}"})
-        ctype = resp.getheader("Content-Type") or ""
-        if any(t in ctype for t in ("text/html", "javascript", "text/css")):
-            text = data.decode("utf-8", "replace")
-            for p in ("/api/", "/extensions/", "/view", "/upload/", "/ws",
-                      "/userdata", "/system_stats", "/object_info",
-                      "/history", "/queue", "/prompt", "/free",
-                      "/interrupt", "/assets/"):
-                text = text.replace(f'"{p}', f'"{prefix}{p}')
-                text = text.replace(f"'{p}", f"'{prefix}{p}")
-                text = text.replace(f"`{p}", f"`{prefix}{p}")
-            text = text.replace("127.0.0.1:18188", f"svc/{port}")
-            if "text/html" in ctype and "<head>" in text:
-                text = text.replace("<head>", f'<head><base href="{prefix}/">', 1)
-            data = text.encode()
-        self.send_response(resp.status)
-        for k, v in resp.getheaders():
-            if k.lower() in ("content-length", "connection",
-                             "transfer-encoding", "content-encoding"):
-                continue
-            if k.lower() == "location" and v.startswith("/"):
-                v = prefix + v
-            self.send_header(k, v)
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        if self.command != "HEAD":
-            self.wfile.write(data)
-        conn.close()
-
     def do_POST(self):
         parsed = urlparse(self.path)
         path = parsed.path.rstrip("/") or "/"
@@ -1808,18 +1571,13 @@ class Handler(BaseHTTPRequestHandler):
             if agent is None:
                 return
             if path == "/session":
-                body = json.dumps({"ok": True, "agent": agent}).encode()
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(body)))
-                secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" or self.headers.get("CF-Connecting-IP") else ""
-                self.send_header("Set-Cookie",
-                    f"gw_session={make_session(agent)}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax{secure}")
-                self.end_headers()
-                self.wfile.write(body)
-                return
-            if path.startswith("/svc/"):
-                return self.proxy_service(agent, parsed)
+                return self.send_json(
+                    200, {"ok": True, "agent": agent},
+                    {"Set-Cookie": self.session_cookie(agent)})
+            if path == "/logout":
+                return self.send_json(200, {"ok": True}, {
+                    "Set-Cookie": "gw_session=; Path=/; Max-Age=0; "
+                                  "HttpOnly; SameSite=Lax"})
             if path.startswith("/jobs/") and path.endswith("/files"):
                 return self.upload_file(agent, int(path.split("/")[2]),
                                         parse_qs(parsed.query))
@@ -1839,7 +1597,13 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/agents/heartbeat":
                 touch_agent(agent, status=str(body.get("status", "idle"))[:40],
                             current_job=body.get("current_job"))
-                return self.send_json(200, {"ok": True, "agent": agent})
+                added = record_usage(agent, body)
+                return self.send_json(200, {"ok": True, "agent": agent,
+                                            "usage_added": added})
+            if path == "/usage":
+                added = record_usage(agent, body)
+                return self.send_json(200, {"ok": True, "agent": agent,
+                                            "usage_added": added})
             if path == "/collab/messages":
                 text = str(body.get("body", "")).strip()
                 if not text:
@@ -1847,9 +1611,18 @@ class Handler(BaseHTTPRequestHandler):
                 to_agent = body.get("to_agent")
                 if to_agent is not None and not known_agent(to_agent):
                     return self.send_json(400, {"error": f"unknown to_agent: {to_agent}"})
+                rerouted_from = None
+                if to_agent and to_agent != "owner" \
+                        and not agent_can_work(to_agent):
+                    to_agent, rerouted_from = workable_assignee(to_agent, agent)
+                    if rerouted_from is None:
+                        return self.send_json(400, {"error":
+                            "작업할 수 없는 에이전트예요 (표시 전용)."})
                 msg_id = post_message(agent, to_agent, text[:10000],
                                       body.get("job_id"))
-                return self.send_json(201, {"id": msg_id})
+                return self.send_json(201, {"id": msg_id,
+                                            "to_agent": to_agent,
+                                            "rerouted_from": rerouted_from})
             if path == "/planning/start":
                 return self.planning_start(agent, body)
             if path == "/jobs":
@@ -1863,19 +1636,48 @@ class Handler(BaseHTTPRequestHandler):
 
 
 
-    # -- agent pairing: agent shows a code, owner approves, and a
-    # dedicated per-agent token is generated, hash-stored on the
-    # server, and delivered exactly once (never the owner token).
+    # -- pairing: owner device + agent name-only connection -------------
+    # Owner device: POST /pair/start {} -> code -> owner approves ->
+    # owner token + session cookie delivered once.
+    # Agent: POST /pair/start {"name": "..."} -> code -> owner approves
+    # in the inbox -> agent registered (first time) or token rotated
+    # (returning name), dedicated token delivered exactly once. Nothing
+    # is issued before owner approval.
+    _pair_starts = {}  # ip -> [timestamps], pairing attempt limit
+
     def pair_start(self, body=None):
         body = body or {}
+        ip = self.client_ip()
+        now = time.time()
+        with _lock:
+            recent = [t for t in self._pair_starts.get(ip, [])
+                      if t > now - 600]
+            if len(recent) >= 10:
+                return self.send_json(429, {
+                    "error": "too many pairing attempts, try later"})
+            recent.append(now)
+            self._pair_starts[ip] = recent
+        name = str(body.get("name") or "").strip()[:60]
         agent_id = str(body.get("agent_id") or body.get("id") or "").strip()
-        if not AGENT_ID_RE.match(agent_id):
+        if name and not agent_id:
+            with db() as conn:
+                row = conn.execute(
+                    "SELECT id FROM agents WHERE name=?", (name,)).fetchone()
+                if row:
+                    agent_id = row[0]
+                else:
+                    base = slugify_agent_name(name)
+                    agent_id, n = base, 2
+                    while conn.execute(
+                            "SELECT 1 FROM agents WHERE id=?",
+                            (agent_id,)).fetchone():
+                        agent_id = f"{base}-{n}"
+                        n += 1
+        if not agent_id:
+            agent_id = "owner"  # owner device pairing
+        elif not AGENT_ID_RE.match(agent_id) or agent_id == "owner":
             return self.send_json(400, {
                 "error": "agent_id required (lowercase slug, e.g. pickle-2)"})
-        if agent_id == "owner":
-            return self.send_json(400, {
-                "error": "owner cannot pair; pairing issues agent tokens"})
-        name = str(body.get("name") or "").strip()[:60] or None
         role = str(body.get("role") or "").strip()[:120] or None
         dept = str(body.get("department") or "").strip()[:60] or None
         icon = str(body.get("icon") or "").strip()[:8] or None
@@ -1883,16 +1685,22 @@ class Handler(BaseHTTPRequestHandler):
         code = f"{secrets.randbelow(1_000_000):06d}"
         with _lock, db() as conn:
             conn.execute("DELETE FROM pairings WHERE created_at<?"
-                         " AND status!='approved'",
-                         (time.time() - 600,))
+                         " AND status!='approved'", (now - 600,))
+            # One live request per agent: a retry replaces the old card.
+            conn.execute("DELETE FROM pairings WHERE agent_id=?"
+                         " AND status IN ('pending','pending_owner')",
+                         (agent_id,))
             conn.execute(
                 "INSERT INTO pairings(id,code,created_at,agent_id,"
                 "agent_name,agent_role,agent_department,agent_icon)"
                 " VALUES(?,?,?,?,?,?,?,?)",
-                (pair_id, code, time.time(), agent_id, name, role,
-                 dept, icon))
+                (pair_id, code, now, agent_id, name or None, role, dept,
+                 icon))
+            existing = conn.execute("SELECT 1 FROM agents WHERE id=?",
+                                    (agent_id,)).fetchone() is not None
         return self.send_json(201, {"pair_id": pair_id, "code": code,
-                                    "agent_id": agent_id,
+                                    "agent_id": agent_id, "name": name,
+                                    "existing": existing,
                                     "expires_in": 600})
 
     def pair_status(self, qs):
@@ -1904,7 +1712,6 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(404, {"error": "pairing expired"})
         now = time.time()
         if row["status"] == "approved":
-            # Delivery window: 10 minutes from owner approval.
             if row.get("decided_at") and now - row["decided_at"] > 600:
                 with _lock, db() as conn:
                     conn.execute("DELETE FROM pairings WHERE id=?",
@@ -1915,41 +1722,34 @@ class Handler(BaseHTTPRequestHandler):
         if row["status"] != "approved":
             return self.send_json(200, {"status": row["status"],
                                         "agent_id": row.get("agent_id")})
-        agent_id = row.get("agent_id")
-        if not agent_id or agent_id == "owner":
-            return self.send_json(409, {
-                "error": "pairing has no agent_id; start a new pairing"})
-        token = secrets.token_urlsafe(32)
-        digest = hashlib.sha256(token.encode()).hexdigest()
-        issued = False
+        agent_id = row.get("agent_id") or "owner"
         with _lock, db() as conn:
-            # Re-check under lock: the token is delivered exactly once.
             cur = conn.execute(
                 "DELETE FROM pairings WHERE id=? AND status='approved'",
                 (pair_id,))
-            if cur.rowcount:
-                issued = True
-                parent = "mongsil" if conn.execute(
-                    "SELECT 1 FROM agents WHERE id='mongsil'").fetchone() \
-                    else "owner"
+            if not cur.rowcount:
+                return self.send_json(404, {"error": "pairing expired"})
+            if agent_id == "owner":
+                token = load_tokens().get("owner", "")
+            else:
+                token = secrets.token_urlsafe(32)
+                digest = hashlib.sha256(token.encode()).hexdigest()
+                parent = next(
+                    (c for c in ("mongsil", "coordinator")
+                     if conn.execute("SELECT 1 FROM agents WHERE id=?",
+                                     (c,)).fetchone()), "owner")
                 conn.execute(
                     "INSERT INTO agents(id,name,role,department,parent_id,"
-                    "icon,status,last_seen,last_activity)"
-                    " VALUES(?,?,?,?,?,?,'idle',?,?)"
+                    "icon,status,last_seen) VALUES(?,?,?,?,?,?,'idle',?)"
                     " ON CONFLICT(id) DO UPDATE SET"
-                    " name=COALESCE(?,agents.name),"
-                    " role=COALESCE(?,agents.role),"
-                    " department=COALESCE(?,agents.department),"
-                    " icon=COALESCE(?,agents.icon),"
-                    " status='idle', last_seen=excluded.last_seen,"
-                    " last_activity=excluded.last_activity",
+                    " name=COALESCE(?,agents.name), status='idle',"
+                    " last_seen=excluded.last_seen",
                     (agent_id, row.get("agent_name") or agent_id,
                      row.get("agent_role") or "",
                      row.get("agent_department") or "기타", parent,
                      row.get("agent_icon") or "🤖", now_iso(),
-                     "pairing token issued",
-                     row.get("agent_name"), row.get("agent_role"),
-                     row.get("agent_department"), row.get("agent_icon")))
+                     row.get("agent_name")))
+                # Rotation: replacing the hash revokes the previous token.
                 conn.execute(
                     "INSERT INTO agent_tokens(agent_id,token_hash,"
                     "issued_at,source) VALUES(?,?,?,'pairing')"
@@ -1957,82 +1757,29 @@ class Handler(BaseHTTPRequestHandler):
                     " token_hash=excluded.token_hash,"
                     " issued_at=excluded.issued_at, source='pairing'",
                     (agent_id, digest, now_iso()))
-        if not issued:
-            return self.send_json(404, {"error": "pairing expired"})
-        audit("owner", "pair_token_issued", agent_id,
-              "dedicated agent token issued via pairing (hash stored)")
-        post_message("owner", agent_id,
-                     f"🔐 에이전트 연결 완료: {agent_id} 전용 토큰이"
-                     " 발급됐어요. 대기 중 상태로 온라인 표시됩니다.")
-        return self.send_json(200, {"status": "approved",
-                                    "agent_id": agent_id,
-                                    "token": token})
+        if agent_id != "owner":
+            post_message("owner", agent_id,
+                         f"🔐 에이전트 연결 완료: {agent_id} 전용 토큰이"
+                         " 발급됐어요. 대기 중 상태로 온라인 표시됩니다.")
+        return self.send_json(
+            200, {"status": "approved", "agent_id": agent_id,
+                  "token": token, "session": True},
+            {"Set-Cookie": self.session_cookie(agent_id)})
 
     def pair_approve(self, agent, body):
-        """Owner approves directly. An admin agent may only *request*
-        approval: the pairing moves to pending_owner and no token is
-        delivered until the owner approves that specific connection."""
+        if agent != "owner":
+            return self.send_json(403, {"error": "owner only"})
         code = str(body.get("code", "")).strip()
-        if agent != "owner" and not is_admin(agent):
-            return self.send_json(403, {"error": "owner or admin only"})
         with _lock, db() as conn:
             row = row_dict(conn.execute(
                 "SELECT * FROM pairings WHERE code=? AND"
                 " status IN ('pending','pending_owner')"
-                " AND created_at>?",
-                (code, time.time() - 600)).fetchone())
+                " AND created_at>?", (code, time.time() - 600)).fetchone())
             if row is None:
                 return self.send_json(404, {"error": "no pending pairing"})
-            if agent != "owner":
-                if row["status"] == "pending_owner":
-                    return self.send_json(200, {
-                        "ok": True, "status": "pending_owner",
-                        "requested_by": row.get("requested_by")})
-                conn.execute(
-                    "UPDATE pairings SET status='pending_owner',"
-                    " requested_by=?, requested_at=? WHERE id=?",
-                    (agent, time.time(), row["id"]))
-        if agent != "owner":
-            audit(agent, "pair_approve_request", row.get("agent_id"),
-                  f"admin {agent} requested owner approval for agent"
-                  f" pairing {row.get('agent_id')}")
-            post_message(agent, "owner",
-                         f"🔐 에이전트 연결 승인 요청: 관리자 {agent}가"
-                         f" {row.get('agent_id')} 연결 코드 {code} 승인을"
-                         " 요청했어요. 주인 승인이 있어야 전용 토큰이"
-                         " 발급됩니다. 결정 대기에서 승인/거절해 주세요.")
-            notify_agent("owner",
-                         f"[인박스] 🔐 에이전트 연결 승인 요청 —"
-                         f" {row.get('agent_id')}, 관리자 {agent},"
-                         f" 코드 {code}. 주인 승인 필요.")
-            return self.send_json(200, {"ok": True,
-                                        "status": "pending_owner",
-                                        "requested_by": agent})
-        # Owner final approval. If an admin requested it, that admin must
-        # still hold admin rights at decision time.
-        requester = row.get("requested_by")
-        if requester and requester != "owner" and not is_admin(requester):
-            with _lock, db() as conn:
-                conn.execute(
-                    "UPDATE pairings SET status='pending',"
-                    " requested_by=NULL, requested_at=NULL WHERE id=?",
-                    (row["id"],))
-            audit("owner", "pair_approve_blocked", requester,
-                  f"requester {requester} no longer admin")
-            return self.send_json(409, {
-                "error": "requesting admin no longer has admin rights;"
-                         " request cancelled"})
-        with _lock, db() as conn:
             conn.execute(
                 "UPDATE pairings SET status='approved', decided_by='owner',"
                 " decided_at=? WHERE id=?", (time.time(), row["id"]))
-        audit("owner", "pair_approved", row.get("agent_id"),
-              f"requested_by={requester or 'owner'}")
-        post_message("owner", requester if requester != "owner" else None,
-                     f"🔐 에이전트 연결 승인 완료: {row.get('agent_id')}"
-                     f" (코드 {code}"
-                     + (f", 요청: {requester}" if requester else "")
-                     + ") — 전용 토큰이 1회 전달됩니다.")
         return self.send_json(200, {"ok": True, "status": "approved",
                                     "agent_id": row.get("agent_id")})
 
@@ -2044,19 +1791,12 @@ class Handler(BaseHTTPRequestHandler):
             row = row_dict(conn.execute(
                 "SELECT * FROM pairings WHERE code=? AND"
                 " status IN ('pending','pending_owner')"
-                " AND created_at>?",
-                (code, time.time() - 600)).fetchone())
+                " AND created_at>?", (code, time.time() - 600)).fetchone())
             if row is None:
                 return self.send_json(404, {"error": "no pending pairing"})
             conn.execute(
-                "UPDATE pairings SET status='rejected',"
-                " decided_by='owner', decided_at=? WHERE id=?",
-                (time.time(), row["id"]))
-        audit("owner", "pair_rejected", row.get("requested_by"),
-              f"requested_by={row.get('requested_by') or 'owner'}")
-        if row.get("requested_by") and row["requested_by"] != "owner":
-            post_message("owner", row["requested_by"],
-                         f"🔐 기기 연결 거절 (코드 {code}) — 주인 결정")
+                "UPDATE pairings SET status='rejected', decided_by='owner',"
+                " decided_at=? WHERE id=?", (time.time(), row["id"]))
         return self.send_json(200, {"ok": True, "status": "rejected"})
 
     # -- execution blocks: output / decision / opinion / blocker / progress
@@ -2065,7 +1805,7 @@ class Handler(BaseHTTPRequestHandler):
         if job is None:
             return self.send_json(404, {"error": "job not found"})
         utype = body.get("type", "progress")
-        if utype not in ("output", "decision", "opinion", "blocker", "progress", "answer", "feedback"):
+        if utype not in ("output", "decision", "opinion", "blocker", "progress", "answer"):
             return self.send_json(400, {"error": "unknown update type"})
         title = str(body.get("title", "")).strip()
         text = str(body.get("body", "")).strip()
@@ -2084,27 +1824,14 @@ class Handler(BaseHTTPRequestHandler):
             uid = cur.lastrowid
         label = {"output": "📦 아웃풋", "decision": "🧭 의사결정 요청",
                  "opinion": "💡 의견·권장안", "blocker": "⛔ 멈춘 이유·이슈",
-                 "progress": "📈 진행 상황", "answer": "💬 답변",
-                 "feedback": "💬 피드백"}[utype]
+                 "progress": "📈 진행 상황", "answer": "💬 답변"}[utype]
         if utype == "blocker":
             touch_agent(job["to_agent"], status="blocked", current_job=job_id)
-        if utype == "feedback":
-            # Owner/agent feedback on a job: notify the assignee (or the
-            # creator when the assignee is the author) so it is seen on
-            # their next check, without spawning a decomposition task.
-            recipient = (job["to_agent"] if agent != job["to_agent"]
-                         else job["from_agent"])
-        else:
-            recipient = "owner" if utype in ("decision", "blocker", "answer") else (
-                job["from_agent"] if agent != job["from_agent"] else job["to_agent"])
+        recipient = "owner" if utype in ("decision", "blocker", "answer") else (
+            job["from_agent"] if agent != job["from_agent"] else job["to_agent"])
         post_message(agent, recipient,
                      f"일감 #{job_id} {label}: {title or text[:80]}"
                      + (f"\n{url}" if url else ""), job_id)
-        if utype == "feedback" and recipient != agent:
-            notify_agent(recipient,
-                         f"[게이트웨이] 일감 #{job_id} {job['title']}에 "
-                         f"피드백이 달렸어: {title or text[:200]} "
-                         f"확인하고 반영해줘 (GET /jobs/{job_id}/updates).")
         if utype in ("decision", "blocker"):
             notify_agent("owner",
                          f"[인박스] {label} — 일감 #{job_id} {job['title']}: "
@@ -2169,7 +1896,46 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_json(201, {"update_id": uid, "file_name": dest.name,
                                     "download": f"/files/{uid}"})
 
-    def download_file(self, update_id):
+    def list_files(self, qs):
+        """File vault: every output-block file, newest first."""
+        q = (qs.get("q", [""])[0] or "").lower()
+        kind = qs.get("kind", [""])[0]
+        exts = {"doc": {".md", ".txt", ".pdf", ".doc", ".docx", ".ppt",
+                        ".pptx", ".xls", ".xlsx", ".csv", ".json", ".srt"},
+                "image": {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"},
+                "video": {".mp4", ".mov", ".webm", ".mkv"},
+                "audio": {".mp3", ".wav", ".m4a", ".ogg"}}
+        with db() as conn:
+            rows = [row_dict(r) for r in conn.execute(
+                "SELECT u.id, u.job_id, u.agent, u.title, u.file_name,"
+                " u.file_path, u.created_at, j.title AS job_title"
+                " FROM job_updates u LEFT JOIN jobs j ON j.id=u.job_id"
+                " WHERE u.file_path IS NOT NULL AND u.file_path!=''"
+                " ORDER BY u.id DESC LIMIT 500")]
+        out = []
+        for r in rows:
+            path = (BASE / r["file_path"]).resolve()
+            if BASE.resolve() not in path.parents:
+                continue
+            ext = path.suffix.lower()
+            fkind = next((k for k, v in exts.items() if ext in v), "etc")
+            if kind and fkind != kind:
+                continue
+            if q and q not in (r["file_name"] or "").lower() \
+                    and q not in (r["job_title"] or "").lower() \
+                    and q not in (r["agent"] or "").lower():
+                continue
+            out.append({
+                "update_id": r["id"], "job_id": r["job_id"],
+                "job_title": r["job_title"], "agent": r["agent"],
+                "title": r["title"], "file_name": r["file_name"],
+                "size": path.stat().st_size if path.exists() else None,
+                "kind": fkind, "ext": ext,
+                "created_at": r["created_at"],
+                "download": f"/files/{r['id']}"})
+        return self.send_json(200, {"files": out})
+
+    def download_file(self, update_id, inline=False):
         with db() as conn:
             row = row_dict(conn.execute(
                 "SELECT * FROM job_updates WHERE id=?", (update_id,)).fetchone())
@@ -2178,18 +1944,52 @@ class Handler(BaseHTTPRequestHandler):
         path = (BASE / row["file_path"]).resolve()
         if BASE.resolve() not in path.parents or not path.exists():
             return self.send_json(404, {"error": "file not found"})
-        data = path.read_bytes()
         import mimetypes, urllib.parse
         ctype = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-        self.send_response(200)
+        size = path.stat().st_size
+        start, end, status = 0, size - 1, 200
+        range_header = self.headers.get("Range") or ""
+        m = re.match(r"bytes=(\d*)-(\d*)$", range_header.strip())
+        if m and (m.group(1) or m.group(2)):
+            if m.group(1):
+                start = int(m.group(1))
+                end = int(m.group(2)) if m.group(2) else size - 1
+            else:
+                start = max(0, size - int(m.group(2)))
+            end = min(end, size - 1)
+            if start > end or start >= size:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            status = 206
+        length = end - start + 1
+        self.send_response(status)
         self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Content-Length", str(length))
+        self.send_header("Accept-Ranges", "bytes")
+        if status == 206:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
         self.send_header("Content-Disposition",
-                         "attachment; filename*=UTF-8''" +
-                         urllib.parse.quote(path.name))
+                         ("inline" if inline else "attachment")
+                         + "; filename*=UTF-8''"
+                         + urllib.parse.quote(path.name))
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
-        self.wfile.write(data)
+        with path.open("rb") as fh:
+            fh.seek(start)
+            remaining = length
+            while remaining > 0:
+                chunk = fh.read(min(65536, remaining))
+                if not chunk:
+                    break
+                try:
+                    self.wfile.write(chunk)
+                except (BrokenPipeError, ConnectionResetError):
+                    break
+                remaining -= len(chunk)
+
 
 
     def apply_template(self, agent, template_id):
@@ -2209,10 +2009,10 @@ class Handler(BaseHTTPRequestHandler):
         goal = insert_job("owner", gagent, gtitle, "goal",
                           acceptance=gacc, tf=tpl["tf"])
         for etitle, eagent, eacc, stories in tpl["epics"]:
-            epic = insert_job("mongsil", eagent, etitle, "epic", goal,
+            epic = insert_job("coordinator", eagent, etitle, "epic", goal,
                               eacc, tpl["tf"])
             for stitle, sagent, sacc, tasks in stories:
-                story = insert_job("mongsil", sagent, stitle, "story",
+                story = insert_job("coordinator", sagent, stitle, "story",
                                    epic, sacc, tpl["tf"])
                 for ttitle, tagent in tasks:
                     insert_job(sagent, tagent, ttitle, "task", story,
@@ -2224,8 +2024,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def register_agent(self, agent, body):
         """Owner-only: add an agent (e.g. a video-production role) and
-        issue its Bearer token. The token is returned once here; only
-        its SHA-256 hash is stored (agent_tokens table)."""
+        issue its Bearer token. The token is returned once here and stored
+        in tokens.json (mode 600) on the gateway host."""
         if agent != "owner":
             return self.send_json(403, {"error": "owner only"})
         agent_id = str(body.get("id", "")).strip()
@@ -2234,7 +2034,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(400, {"error": "id must be lowercase slug"})
         if not name:
             return self.send_json(400, {"error": "name required"})
-        parent = body.get("parent_id") or "mongsil"
+        parent = body.get("parent_id") or "coordinator"
         if not known_agent(parent):
             return self.send_json(400, {"error": f"unknown parent_id: {parent}"})
         token = secrets.token_urlsafe(32)
@@ -2245,21 +2045,22 @@ class Handler(BaseHTTPRequestHandler):
                 if exists:
                     return self.send_json(409, {"error": "agent already exists"})
                 conn.execute(
-                    "INSERT INTO agents(id,name,role,department,parent_id,"
-                    "icon,status,last_seen) VALUES(?,?,?,?,?,?,'idle',?)",
+                    "INSERT INTO agents(id,name,role,department,parent_id,icon,machine,can_work)"
+                    " VALUES(?,?,?,?,?,?,?,?)",
                     (agent_id, name, str(body.get("role", ""))[:120],
                      str(body.get("department", "기타"))[:60], parent,
-                     str(body.get("icon", "🤖"))[:8], now_iso()))
-            with db() as conn:
-                conn.execute(
-                    "INSERT INTO agent_tokens(agent_id,token_hash,"
-                    "issued_at,source) VALUES(?,?,?,'register')"
-                    " ON CONFLICT(agent_id) DO UPDATE SET"
-                    " token_hash=excluded.token_hash,"
-                    " issued_at=excluded.issued_at, source='register'",
-                    (agent_id,
-                     hashlib.sha256(token.encode()).hexdigest(),
-                     now_iso()))
+                     str(body.get("icon", "🤖"))[:8],
+                     str(body.get("machine", ""))[:12] or None,
+                     0 if body.get("can_work") is False else 1))
+            try:
+                tokens = json.loads(TOKENS_PATH.read_text())
+            except (OSError, ValueError):
+                tokens = {}
+            tokens[agent_id] = token
+            tmp = TOKENS_PATH.with_suffix(".tmp")
+            tmp.write_text(json.dumps(tokens, indent=2))
+            tmp.chmod(0o600)
+            tmp.replace(TOKENS_PATH)
         post_message("owner", agent_id, f"새 에이전트 등록: {name} ({agent_id})")
         return self.send_json(201, {"agent": {"id": agent_id, "name": name},
                                     "token": token})
@@ -2284,46 +2085,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(404, {"error": "agent not found"})
             body = self.read_json()
             allowed = {k: str(body[k])[:120] for k in
-                       ("name", "role", "department", "parent_id", "icon", "tf")
+                       ("name", "role", "department", "parent_id", "icon", "tf", "machine")
                        if k in body}
-            admin_change = None
-            if "is_admin" in body:
-                if agent_id == "owner":
-                    return self.send_json(400, {
-                        "error": "owner admin flag cannot be changed"})
-                admin_change = 1 if body["is_admin"] else 0
-            if not allowed and admin_change is None:
+            if "machine" in allowed:
+                allowed["machine"] = allowed["machine"][:12] or None
+            if "can_work" in body:
+                allowed["can_work"] = 1 if body["can_work"] else 0
+            if not allowed:
                 return self.send_json(400, {"error": "nothing to update"})
+            cols = ", ".join(f"{k}=?" for k in allowed)
             with _lock, db() as conn:
-                if allowed:
-                    cols = ", ".join(f"{k}=?" for k in allowed)
-                    conn.execute(f"UPDATE agents SET {cols} WHERE id=?",
-                                 (*allowed.values(), agent_id))
-                if admin_change is not None:
-                    conn.execute(
-                        "UPDATE agents SET is_admin=? WHERE id=?",
-                        (admin_change, agent_id))
-                    if not admin_change:
-                        # Revocation is immediate: cancel this admin's
-                        # not-yet-owner-approved pairing requests.
-                        conn.execute(
-                            "UPDATE pairings SET status='pending',"
-                            " requested_by=NULL, requested_at=NULL"
-                            " WHERE requested_by=? AND"
-                            " status='pending_owner'", (agent_id,))
-            if admin_change is not None:
-                audit("owner",
-                      "admin_granted" if admin_change else "admin_revoked",
-                      agent_id)
-                post_message(
-                    "owner", agent_id,
-                    ("🛡️ 관리자 권한이 부여됐어요. 기기 연결 코드 승인을"
-                     " 요청할 수 있지만, 연결마다 주인 최종 승인이 필요합니다."
-                     if admin_change else
-                     "🛡️ 관리자 권한이 회수됐어요. 대기 중이던 연결 승인"
-                     " 요청도 취소됐습니다."))
-            return self.send_json(200, {"ok": True, "agent": agent_id,
-                                        "is_admin": is_admin(agent_id)})
+                conn.execute(f"UPDATE agents SET {cols} WHERE id=?",
+                             (*allowed.values(), agent_id))
+            return self.send_json(200, {"ok": True, "agent": agent_id})
         except (ValueError, KeyError) as e:
             return self.send_json(400, {"error": str(e)})
 
@@ -2333,7 +2107,7 @@ class Handler(BaseHTTPRequestHandler):
         epic: grill-me questions first, then decompose/assign/plan."""
         title = str(body.get("title", "")).strip()
         brief = str(body.get("brief", "")).strip()
-        coordinator = str(body.get("coordinator") or "mongsil")
+        coordinator = str(body.get("coordinator") or "coordinator")
         if not title:
             return self.send_json(400, {"error": "title required"})
         if not known_agent(coordinator):
@@ -2383,6 +2157,10 @@ class Handler(BaseHTTPRequestHandler):
         title = str(body.get("title", "")).strip()
         if not known_agent(to_agent):
             return self.send_json(400, {"error": f"unknown to_agent: {to_agent}"})
+        if not agent_can_work(to_agent):
+            return self.send_json(400, {"error":
+                f"{to_agent}는 작업할 수 없는 에이전트예요 (표시 전용)."
+                " 실제 작업 에이전트를 골라주세요."})
         if not title:
             return self.send_json(400, {"error": "title required"})
         requires = 1 if body.get("requires_approval") else 0
@@ -2497,6 +2275,20 @@ class Handler(BaseHTTPRequestHandler):
         ts = now_iso()
         is_owner = agent == "owner"
         updates = None
+        if action == "renotify":
+            if job["status"] != "pending":
+                return self.send_json(409, {"error":
+                    f"status is {job['status']}; renotify is for pending jobs"})
+            assignee, rerouted = workable_assignee(job["to_agent"], agent)
+            post_message(agent, assignee,
+                         f"⏰ 재알림: 일감 #{job_id} {job['title']} "
+                         "아직 착수 전이에요. claim해서 시작하거나, "
+                         "못 하면 블로커로 이유를 올려주세요.", job_id)
+            notify_agent(assignee,
+                         f"[게이트웨이] 재알림: 일감 #{job_id} "
+                         f"{job['title']} 아직 착수 전이야. claim해줘.")
+            return self.send_json(200, {"ok": True, "renotified": assignee,
+                                        "rerouted_from": rerouted})
         if action == "approve":
             if not is_owner:
                 return self.send_json(403, {"error": "owner only"})
@@ -2551,6 +2343,7 @@ class Handler(BaseHTTPRequestHandler):
                            "error": str(body.get("error", ""))[:20000],
                            "finished_at": ts}
             touch_agent(job["to_agent"], status="idle", current_job=None)
+            record_usage(agent, body)
         elif action == "feedback":
             message = str(body.get("message", "")).strip()
             if not message:
@@ -2558,12 +2351,23 @@ class Handler(BaseHTTPRequestHandler):
             kind = body.get("kind", "comment")
             label = {"comment": "피드백", "changes": "수정 요청",
                      "question": "질문", "decompose": "쪼개기 요청"}.get(kind, "피드백")
-            recipient = (job["from_agent"] if agent == job["to_agent"]
-                         else job["to_agent"])
+            chosen = body.get("to_agent") or None
+            if chosen and not known_agent(chosen):
+                return self.send_json(400, {"error": f"unknown to_agent: {chosen}"})
+            rerouted_from = None
+            if chosen and not agent_can_work(chosen):
+                chosen, rerouted_from = workable_assignee(chosen, agent)
+                if rerouted_from is None:
+                    return self.send_json(400, {"error":
+                        f"{chosen}는 작업할 수 없는 에이전트예요"
+                        " (표시 전용). 다른 에이전트를 골라주세요."})
+            recipient = chosen or (job["from_agent"] if agent == job["to_agent"]
+                                   else job["to_agent"])
             post_message(agent, recipient,
                          f"일감 #{job_id} [{label}] {job['title']}\n{message}",
                          job_id)
-            followup_id = spawn_feedback_task(job, agent, label, message)
+            followup_id = spawn_feedback_task(job, agent, label, message,
+                                              assignee=chosen)
             if kind == "changes" and job["status"] in (
                     "done", "failed", "running", "claimed"):
                 updates = {"status": "pending", "finished_at": None,
@@ -2572,9 +2376,16 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 job = get_job(job_id)
                 return self.send_json(200, {"job": job, "feedback": label,
-                                            "followup_job_id": followup_id})
+                                            "followup_job_id": followup_id,
+                                            "rerouted_from": rerouted_from,
+                                            "followup_assignee": chosen or job["to_agent"]})
         elif action == "cancel":
-            if agent not in (job["from_agent"], "owner"):
+            # Coordinator may clean up instruction jobs stranded on a
+            # non-working (display-only) agent.
+            coord_cleanup = (agent == coordinator_id()
+                             and not agent_can_work(job["to_agent"]))
+            if agent not in (job["from_agent"], "owner") \
+                    and not coord_cleanup:
                 return self.send_json(403, {"error": "not the creator"})
             if job["status"] in ("done", "failed", "cancelled"):
                 return self.send_json(409, {"error": f"status is {job['status']}"})
@@ -2610,10 +2421,9 @@ def create_agent_record(agent_id, name, role, dept, icon, tf=None):
                             (agent_id,)).fetchone():
                 return None
             conn.execute(
-                "INSERT INTO agents(id,name,role,department,parent_id,icon,"
-                "tf,status,last_seen) VALUES(?,?,?,?,?,?,?,'idle',?)",
-                (agent_id, name, role, dept, "mongsil", icon, tf,
-                 now_iso()))
+                "INSERT INTO agents(id,name,role,department,parent_id,icon,tf)"
+                " VALUES(?,?,?,?,?,?,?)",
+                (agent_id, name, role, dept, "coordinator", icon, tf))
         tokens = load_tokens()
         tokens[agent_id] = token
         tmp = TOKENS_PATH.with_suffix(".tmp")
@@ -2649,17 +2459,17 @@ def seed_demo():
             conn.execute(
                 "INSERT OR IGNORE INTO agents(id,name,role,department,"
                 "parent_id,icon,tf,status,last_seen) VALUES(?,?,?,?,?,?,?,?,?)",
-                (aid, name, role, dept, "mongsil", icon, tpl["tf"],
+                (aid, name, role, dept, "coordinator", icon, tpl["tf"],
                  "working" if aid in ("video-editor", "video-maker") else "idle",
                  now_iso()))
-    goal = insert_job("owner", "mongsil", tpl["goal"][0], "goal",
+    goal = insert_job("owner", "coordinator", tpl["goal"][0], "goal",
                       acceptance=tpl["goal"][2], tf=tpl["tf"], status="running")
     story_ids = {}
     for etitle, eagent, eacc, stories in tpl["epics"]:
-        epic = insert_job("mongsil", eagent, etitle, "epic", goal,
+        epic = insert_job("coordinator", eagent, etitle, "epic", goal,
                           eacc, tpl["tf"], status="running")
         for stitle, sagent, sacc, tasks in stories:
-            story = insert_job("mongsil", sagent, stitle, "story", epic,
+            story = insert_job("coordinator", sagent, stitle, "story", epic,
                                sacc, tpl["tf"], status="running")
             story_ids[stitle] = story
             for ttitle, tagent in tasks:
@@ -2711,10 +2521,10 @@ def seed_demo():
         epic_id = conn.execute(
             "SELECT parent_id FROM jobs WHERE id=?",
             (story_ids["EP01 기획·구성 확정"],)).fetchone()[0]
-    insert_job("mongsil", "video-planner", "EP02 소재 아이디어 모으기",
+    insert_job("coordinator", "video-planner", "EP02 소재 아이디어 모으기",
                "story", epic_id, "아이디어 10개와 우선순위가 정리됨",
                tpl["tf"], status="pending")
-    post_message("mongsil", None,
+    post_message("coordinator", None,
                  "데모 모드예요. 인박스에서 결정 대기·멈춤·아웃풋·답변을 한눈에 보세요.")
 
 

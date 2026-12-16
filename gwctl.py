@@ -60,6 +60,7 @@ def main():
     ac.add_argument("--department", default="기타")
     ac.add_argument("--parent", dest="parent_id", default="coordinator")
     ac.add_argument("--icon", default="🤖")
+    ac.add_argument("--machine", default="", help="machine abbreviation, e.g. main/mac")
     hb = sub.add_parser("heartbeat")
     hb.add_argument("--status", default="idle")
     jl = sub.add_parser("jobs")
@@ -93,7 +94,7 @@ def main():
         out = call("POST", "/agents", token,
                    {"id": args.id, "name": args.name, "role": args.role,
                     "department": args.department, "parent_id": args.parent_id,
-                    "icon": args.icon})
+                    "icon": args.icon, "machine": args.machine})
     elif args.cmd == "heartbeat":
         out = call("POST", "/agents/heartbeat", token, {"status": args.status})
     elif args.cmd == "jobs":

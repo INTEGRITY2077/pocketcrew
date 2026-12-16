@@ -8,7 +8,7 @@
 <link rel="icon" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <meta name="mobile-web-app-capable" content="yes">
-<title>일하는 AI · 에이전트 게이트웨이</title>
+<title>PocketCrew · 에이전트 게이트웨이</title>
 <style>
 :root{
   --bg:#0d0f12; --panel:#15181d; --panel2:#1a1e25; --line:#262c35;
@@ -40,6 +40,7 @@ aside{width:228px;flex:0 0 228px;background:#101318;border-right:1px solid var(-
 .pill.idle{color:#81c995;border-color:#1f4029;background:#122016}
 .pill.blocked,.pill.error{color:#f28b82;border-color:#4a2320;background:#221414}
 .pill.offline{color:var(--muted)}
+.pill.decision{color:#f9ab78;border-color:#4a2c14;background:#221610}
 .inbox-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:2px 0 12px}
 .inbox-head h2{font-size:19px;margin:0}
 .inbox-sec{margin:18px 0 8px;font-size:13px;color:var(--muted);letter-spacing:.04em}
@@ -52,6 +53,23 @@ aside{width:228px;flex:0 0 228px;background:#101318;border-right:1px solid var(-
 .inbox-item .body{white-space:pre-wrap;word-break:break-word;color:#c9ced6;
   font-size:13px;margin-top:5px;line-height:1.55}
 .inbox-item .actions{margin-top:10px;display:flex;gap:7px;flex-wrap:wrap}
+.file-preview{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+.file-preview-head{position:sticky;top:0;z-index:2;background:var(--panel);
+  display:flex;align-items:center;gap:6px;padding:6px 0;margin-bottom:8px}
+.file-preview-head .ttl{flex:1;min-width:0;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;font-weight:650;font-size:13.5px}
+.file-preview video,.file-preview img{max-width:100%;border-radius:10px}
+.file-preview pre{white-space:pre-wrap;word-break:break-word;margin:0}
+.inbox-item.decision .dec-head{cursor:pointer}
+.inbox-item.decision.open{border-color:#8a6d1f;box-shadow:0 0 0 1px #8a6d1f33}
+.inbox-item .preview{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  color:var(--muted);font-size:13px;margin-top:4px}
+.inbox-item .dec-toggle{color:#f9ab78;font-size:12.5px;font-weight:650;margin-top:7px}
+.inbox-item textarea.dec-note{width:100%;box-sizing:border-box;background:var(--panel2);
+  border:1px solid var(--line);border-radius:9px;color:var(--text);padding:9px;
+  min-height:44px;resize:vertical;margin-top:10px}
+.dec-flash{background:#122016;border:1px solid #1f4029;color:#81c995;border-radius:11px;
+  padding:10px 13px;margin-bottom:10px;font-size:13.5px;font-weight:650}
 .nowcard{background:linear-gradient(135deg,#1b2030,#15181d);border:1px solid #2c3550;
   border-radius:14px;padding:16px;margin-bottom:14px}
 .nowcard h3{margin:0 0 6px;font-size:16px}
@@ -83,6 +101,31 @@ aside{width:228px;flex:0 0 228px;background:#101318;border-right:1px solid var(-
 .bneck .ttl{font-weight:650;font-size:13.5px;line-height:1.4}
 .bneck .det{font-size:12.5px;color:var(--muted);line-height:1.55;margin-top:2px}
 .bneck .fix{font-size:12.5px;color:#81c995;line-height:1.55;margin-top:3px}
+.bneck .bn-main{flex:1;min-width:0}
+.bneck .bn-head{cursor:pointer}
+.bneck .bn-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.bneck .bn-sent{font-size:12px;color:#81c995;font-weight:650}
+.bneck .bn-form{margin-top:9px}
+.bneck .bn-form textarea{width:100%;box-sizing:border-box;background:var(--panel2);
+  color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;
+  font-size:13px;min-height:64px;resize:vertical}
+.bn-feed{margin-top:9px;border-top:1px dashed var(--line);padding-top:8px}
+.bn-feed .feed-item{display:flex;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}
+.bn-feed .feed-item:last-child{border-bottom:none}
+.bn-feed .avatar{width:26px;height:26px;border-radius:50%;background:#22262f;
+  display:grid;place-items:center;font-size:13px;flex:0 0 26px}
+.bn-feed .fhead{font-size:12px}
+.bn-feed .fmeta{color:var(--muted);font-size:11px;margin-left:6px}
+.bn-feed .fbody{font-size:12.5px;color:#d5d9df;margin-top:2px;white-space:pre-wrap;
+  word-break:break-word;line-height:1.5}
+.bn-feed .ftag{font-size:10.5px;border:1px solid var(--line);border-radius:99px;
+  padding:1px 7px;color:var(--muted);margin-left:6px}
+.bn-last{font-size:12px;color:var(--muted);margin-top:6px}
+.dec-error{background:#3d2222;border:1px solid #6b3434;color:#f28b82;
+  border-radius:9px;padding:9px 12px;margin-top:9px;font-size:13px;line-height:1.5}
+.pair-card{background:var(--panel);border:1px solid #3a4a6b;border-radius:11px;
+  padding:12px 14px;margin-bottom:8px}
+.pair-card .ttl{font-weight:650;font-size:14px}
 .sprintchips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
 .tplgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
 .tplcard{background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:13px}
@@ -193,15 +236,6 @@ main{flex:1;min-width:0;padding:22px 26px 40px}
 .row{display:flex;gap:10px;flex-wrap:wrap}
 .row .field{flex:1;min-width:160px}
 .check{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
-#agent-modal{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60;display:grid;place-items:center;padding:16px}
-#agent-modal .box{background:var(--panel);border:1px solid var(--line);border-radius:16px;max-width:640px;width:100%;max-height:88vh;overflow-y:auto;padding:20px}
-#agent-modal h3{margin:16px 0 8px;font-size:13px;color:var(--muted)}
-#agent-modal .task{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
-#agent-modal .task b{font-size:14px}
-#agent-modal .task .sub{color:var(--muted);font-size:12px;margin-top:3px;line-height:1.6}
-.side-agent,.agent-card{cursor:pointer}
-.side-agent:hover{background:#1c2029;border-radius:8px}
-.agent-card:hover{border-color:#3a4152}
 .hidden{display:none!important}
 @media(max-width:760px){
   body{flex-direction:column}
@@ -215,107 +249,81 @@ main{flex:1;min-width:0;padding:22px 26px 40px}
   .stat .l{font-size:10.5px}
 }
 
-.vizbox{background:#10131a;border:1px solid var(--line);border-radius:12px;margin:10px 0;overflow:hidden}
-.vizhead{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 11px;font-size:12.5px;color:var(--muted);border-bottom:1px solid var(--line);flex-wrap:wrap}
-.viztools{display:flex;gap:5px}
-.vizbody{overflow:auto;padding:12px;text-align:center;max-height:70vh}
-.vizbody svg{max-width:100%;height:auto}
-.vizloading,.vizerror{color:var(--muted);font-size:13px;padding:14px}
-.vizcode{margin:0;padding:11px 13px;background:#0a0c10;color:#c9ced6;font-size:12px;overflow:auto;white-space:pre-wrap;word-break:break-word;border-top:1px solid var(--line)}
-.vizfile{margin-top:8px}
-#viz-overlay{position:fixed;inset:0;background:rgba(5,6,9,.94);z-index:200;display:flex;flex-direction:column}
-.viz-overlay-bar{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;color:var(--text);font-size:14px;flex-wrap:wrap;gap:8px}
-.viz-overlay-body{flex:1;overflow:auto;padding:16px;text-align:center}
-.viz-overlay-body svg{max-width:100%;height:auto;background:#fff;border-radius:8px}
-@media(max-width:640px){.vizbody{padding:8px;max-height:60vh}.vizhead{font-size:12px}}
-/* ===== Obsidian-style wiki links / backlinks / graph ===== */
-a.wiki{color:#b3a8ff;text-decoration:none;border-bottom:1px dashed #6b5cff;cursor:pointer}
-a.wiki:hover{color:#d6cfff}
-a.wiki.file{color:#7dd3a8;border-bottom-color:#2f7d4f}
-a.wiki.agent{color:#8ab4f8;border-bottom-color:#3a5f9e}
-.wiki-missing{color:#6b7280;border-bottom:1px dashed #4b5563;cursor:help}
-.crumb{font-size:11.5px;color:var(--muted);margin-bottom:5px;line-height:1.6}
-.crumb a{color:var(--muted);cursor:pointer;text-decoration:none}
-.crumb a:hover{color:var(--text);text-decoration:underline}
-.backlink-panel{border-top:1px dashed var(--line);margin-top:10px;padding-top:8px}
-.backlink-panel h4{margin:8px 0 6px;font-size:12.5px;color:var(--muted)}
-.backlink-item{font-size:12.5px;padding:5px 8px;border-radius:7px;cursor:pointer;color:#c9ced6}
-.backlink-item:hover{background:var(--panel2)}
-#job-modal{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:70;display:grid;place-items:center;padding:16px}
-#job-modal .box{background:var(--panel);border:1px solid var(--line);border-radius:16px;max-width:720px;width:100%;max-height:88vh;overflow-y:auto;padding:20px}
-#job-modal h3{margin:16px 0 8px;font-size:13px;color:var(--muted)}
-.graphwrap{background:#0a0c10;border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.graphbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line)}
-.graphbar select{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 8px;font-size:13px}
-#graph-svg{width:100%;height:68vh;display:block;touch-action:none}
-#graph-svg text{fill:#c9ced6;font-size:11px;pointer-events:none}
-#graph-svg .gnode{cursor:pointer}
-#graph-svg .gnode:hover circle{stroke:#fff;stroke-width:2}
-#graph-svg.hand{cursor:grab}
-#graph-svg.hand .gnode{cursor:grab}
-#graph-svg.panning{cursor:grabbing}
-#graph-svg.panning .gnode{cursor:grabbing}
-.graphbar .btn.tool.active{background:var(--accent);color:#fff;border-color:var(--accent)}
-.graphlegend{font-size:11.5px;color:var(--muted);padding:8px 12px;border-top:1px solid var(--line);line-height:1.7}
-.graphctl{padding:10px 12px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.015)}
-.graphctl-head{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;font-size:13px}
-.graphctl-head .sp{flex:1}
-.graphctl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px 18px}
-.graphctl-item{display:grid;grid-template-columns:86px 1fr 52px;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
-.graphctl-item output{text-align:right;color:var(--text);font-variant-numeric:tabular-nums}
-.graphctl-item input[type=range]{width:100%;min-height:28px;accent-color:#8ab4f8;cursor:pointer;touch-action:pan-y}
-.graphctl-item select{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 8px;font-size:12.5px;width:100%}
-#graph-svg text{paint-order:stroke;stroke:#0a0c10;stroke-width:3px;stroke-linejoin:round}
-@media(max-width:640px){#graph-svg{height:58vh}#job-modal{padding:8px}.graphctl-grid{grid-template-columns:1fr}.graphctl-item{grid-template-columns:92px 1fr 54px}}
+/* markdown (Obsidian-like, modest heading sizes) */
+.md{white-space:normal;word-break:break-word;line-height:1.65;font-size:13.5px}
+.md>*:first-child{margin-top:0}.md>*:last-child{margin-bottom:0}
+.md p{margin:.45em 0}
+.md h1{font-size:1.35em;line-height:1.35;margin:.9em 0 .4em;font-weight:700;
+  padding-bottom:.25em;border-bottom:1px solid var(--line)}
+.md h2{font-size:1.2em;line-height:1.4;margin:.9em 0 .35em;font-weight:700}
+.md h3{font-size:1.1em;line-height:1.4;margin:.85em 0 .3em;font-weight:650}
+.md h4,.md h5,.md h6{font-size:1em;line-height:1.4;margin:.8em 0 .3em;font-weight:650}
+.md h5,.md h6{color:var(--muted)}
+.md ul,.md ol{margin:.4em 0;padding-left:1.4em}
+.md li{margin:.18em 0}
+.md li>ul,.md li>ol{margin:.18em 0}
+.md li.task{list-style:none;margin-left:-1.4em}
+.md li.task input{margin-right:.45em;vertical-align:-1px;accent-color:var(--accent)}
+.md code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  font-size:.88em;background:rgba(127,140,160,.18);border-radius:5px;padding:.12em .38em}
+.md pre{background:rgba(10,12,16,.55);border:1px solid var(--line);border-radius:9px;
+  padding:10px 12px;overflow-x:auto;margin:.55em 0;line-height:1.55}
+.md pre code{background:none;padding:0;font-size:12.5px;white-space:pre}
+.md blockquote{margin:.55em 0;padding:.15em 0 .15em .9em;
+  border-left:3px solid var(--accent);color:var(--muted)}
+.md blockquote p{margin:.3em 0}
+.md table{border-collapse:collapse;margin:.6em 0;display:block;overflow-x:auto;max-width:100%}
+.md th,.md td{border:1px solid var(--line);padding:5px 10px;font-size:12.5px;text-align:left}
+.md th{background:rgba(127,140,160,.14);font-weight:650}
+.md a{color:var(--blue);text-decoration:none}
+.md a:hover{text-decoration:underline}
+.md img{max-width:100%;height:auto;border-radius:8px;margin:.3em 0}
+.md hr{border:0;border-top:1px solid var(--line);margin:.9em 0}
+.md strong{font-weight:700;color:var(--text)}
+@media(max-width:760px){.md{font-size:13px}.md pre code{font-size:12px}}
 
-
-/* ===== Drill-down navigation ===== */
-#drill-modal{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:80;display:grid;place-items:center;padding:16px}
-#drill-modal .box{background:var(--panel);border:1px solid var(--line);border-radius:16px;max-width:760px;width:100%;max-height:90vh;overflow-y:auto;padding:20px}
-#drill-modal h3{margin:16px 0 8px;font-size:13px;color:var(--muted)}
-.drill-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-.drill-crumbs{flex:1;min-width:0;font-size:12.5px;color:var(--muted);line-height:1.7;word-break:break-word}
-.drill-crumbs a{color:var(--muted);cursor:pointer;text-decoration:none}
-.drill-crumbs a:hover{color:var(--text);text-decoration:underline}
-.drill-crumbs b{color:var(--text)}
-.drill-group{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}
-.drill-group-head{display:flex;align-items:center;gap:8px;cursor:pointer;flex-wrap:wrap}
-.drill-group-head:hover b{text-decoration:underline}
-.drill-group-head .cnt{margin-left:auto;color:var(--muted);font-size:12px}
-.drill-row{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:8px;cursor:pointer}
-.drill-row:hover{border-color:#3a4152;background:var(--panel2)}
-.drill-row b{font-size:14px}
-.drill-row .sub{color:var(--muted);font-size:12px;margin-top:3px;line-height:1.6}
-.drill-kids{color:var(--muted);font-size:12px}
-@media(max-width:640px){#drill-modal{padding:8px}#drill-modal .box{padding:14px;max-height:94vh}}
-.cmd-panel{border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:14px;background:var(--panel2)}
-.cmd-panel h3{margin:0 0 10px}
-.cmd-modes{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
-.cmd-modes .btn.active{outline:2px solid var(--accent);outline-offset:1px}
-.cmd-panel textarea,.cmd-panel input,.cmd-panel select{width:100%;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:9px 11px;font-size:14px;margin-bottom:8px}
-.cmd-offline{color:#e8b34b;font-size:12.5px;margin-bottom:10px;line-height:1.6}
-.cmd-result{font-size:13px;margin-top:8px;line-height:1.6}
-.cmd-result a{color:var(--accent);cursor:pointer;text-decoration:underline}
-@media(max-width:640px){.cmd-panel{padding:12px}.cmd-modes .btn{flex:1}}
-.fb-panel{border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:14px;background:var(--panel2)}
-.fb-panel h3{margin:0 0 10px}
-.fb-panel textarea{width:100%;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:9px 11px;font-size:14px;margin-bottom:8px}
-.fb-quick{display:flex;gap:8px;flex-wrap:wrap}
-.fb-history{margin-top:10px}
-.fb-history .msg{border-top:1px dashed var(--line);padding:8px 2px}
-.fb-result{font-size:13px;margin-top:8px;line-height:1.6}
-@media(max-width:640px){.fb-panel{padding:12px}.fb-quick .btn{flex:1 1 40%}}
-
+/* job detail drawer */
+.clickable-job{cursor:pointer}
+.clickable-job:hover{border-color:#3a4252}
+#drawer-wrap{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60}
+#drawer{position:absolute;top:0;right:0;height:100%;width:min(560px,100%);
+  background:var(--panel);border-left:1px solid var(--line);
+  overflow-y:auto;padding:18px 20px 40px;box-shadow:-12px 0 32px rgba(0,0,0,.35)}
+#drawer .d-head{display:flex;gap:10px;align-items:flex-start}
+#drawer .d-title{font-size:17px;font-weight:700;line-height:1.4;flex:1;min-width:0}
+#drawer .d-close{flex:0 0 auto}
+#drawer .crumb{font-size:12px;color:var(--muted);margin-bottom:8px;line-height:1.6}
+#drawer .crumb a{color:var(--muted);cursor:pointer;text-decoration:none}
+#drawer .crumb a:hover{color:var(--text);text-decoration:underline}
+#drawer .d-sec{margin:18px 0 8px;font-size:13px;color:var(--muted);
+  letter-spacing:.04em;border-top:1px solid var(--line);padding-top:14px}
+#drawer .d-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+  gap:7px 14px;font-size:12.5px;margin:12px 0}
+#drawer .d-meta b{color:var(--muted);font-weight:600;margin-right:6px}
+#drawer .rel{display:flex;justify-content:space-between;gap:10px;align-items:center;
+  background:var(--panel2);border:1px solid var(--line);border-radius:9px;
+  padding:8px 11px;margin:6px 0;cursor:pointer;font-size:13px}
+#drawer .rel:hover{border-color:#3a4252}
+#drawer .rel .sub{flex:0 0 auto}
+#drawer textarea{width:100%;box-sizing:border-box;background:var(--panel2);
+  color:var(--text);border:1px solid var(--line);border-radius:8px;
+  padding:8px 10px;font-size:13px;resize:vertical;min-height:56px}
+#drawer .backlink{border-left:3px solid var(--line);padding:4px 0 4px 10px;margin:8px 0}
+#drawer .backlink .src{font-size:12px;color:var(--muted);cursor:pointer}
+#drawer .backlink .src:hover{color:var(--text);text-decoration:underline}
+#drawer .backlink .snip{font-size:12.5px;color:#c9ced6;margin-top:2px;
+  white-space:pre-wrap;word-break:break-word;line-height:1.5}
+@media(max-width:760px){#drawer{width:100%;padding:14px 14px 40px}}
 </style>
 </head>
 <body>
 <aside>
-  <div class="logo"><div class="mark">🤖</div><div><b>일하는 AI</b><span>agent gateway</span></div></div>
+  <div class="logo"><div class="mark">🤖</div><div><b>PocketCrew</b><span>agent gateway</span></div></div>
   <div class="navlabel">WORK</div>
   <button class="nav active" data-view="inbox">📥 내 결정 대기 <span class="count" id="count-inbox">–</span></button>
   <button class="nav" data-view="issues">🎯 목표·일감 <span class="count" id="count-jobs">–</span></button>
   <button class="nav" data-view="activity">◷ 활동 기록</button>
-  <button class="nav" data-view="graph">🕸️ 그래프</button>
+  <button class="nav" data-view="files">🗂️ 파일함 <span class="count" id="count-files">–</span></button>
   <div class="navlabel">AGENTS</div>
   <button class="nav" data-view="org">⌘ 조직도</button>
   <div class="side-agents" id="side-agents"></div>
@@ -347,11 +355,9 @@ a.wiki.agent{color:#8ab4f8;border-bottom-color:#3a5f9e}
     <div class="sprintchips" id="sprintchips"></div>
     <div class="sprintchips" style="margin-bottom:14px">
       <span class="sub" style="align-self:center">⬇️ 내보내기:</span>
-      <button class="btn ghost small" onclick="downloadExport('/export/obsidian.zip','working-ai-obsidian.zip')">🪨 옵시디언 볼트 (.zip)</button>
+      <button class="btn ghost small" onclick="downloadExport('/export/obsidian.zip','pocketcrew-obsidian.zip')">🪨 옵시디언 볼트 (.zip)</button>
       <button class="btn ghost small" onclick="downloadExport('/export/canvas','structure.canvas')">🖼️ JSON Canvas</button>
-      <button class="btn ghost small" onclick="showStructureViz('excalidraw')">✏️ 엑스컬리드로우 보기</button>
-      <button class="btn ghost small" onclick="downloadExport('/export/excalidraw','structure.excalidraw')">엑스컬리드로우 파일</button>
-      <button class="btn ghost small" onclick="showStructureViz('mermaid')">🧜 머메이드 보기</button>
+      <button class="btn ghost small" onclick="downloadExport('/export/excalidraw','structure.excalidraw')">✏️ 엑스컬리드로우</button>
       <button class="btn ghost small" onclick="copyMermaid(this)">🧜 머메이드 복사</button>
       <button class="btn ghost small" onclick="downloadExport('/export/mermaid','structure.mmd')">머메이드 파일</button>
       <span class="sub" style="align-self:center">목표를 열어둔 상태면 그 목표만 내보내요</span>
@@ -361,44 +367,22 @@ a.wiki.agent{color:#8ab4f8;border-bottom-color:#3a5f9e}
     <div class="board hidden" id="board"></div>
   </section>
 
-  
-  <section id="view-graph" class="hidden">
-    <div class="graphwrap">
-      <div class="graphbar">
-        <b style="font-size:14px">🕸️ 일감 그래프</b>
-        <select id="graph-goal" onchange="loadGraph()"><option value="">전체 목표</option></select>
-        <select id="graph-agent" onchange="loadGraph()"><option value="">전체 에이전트</option></select>
-        <button class="btn ghost small tool active" id="graph-tool-select" onclick="setGraphTool('select')" title="선택 도구 (V)">👆 선택</button>
-        <button class="btn ghost small tool" id="graph-tool-hand" onclick="setGraphTool('hand')" title="손바닥 도구: 끌어서 화면 이동 (H)">✋ 손바닥</button>
-        <button class="btn ghost small" onclick="graphZoom(1.25)">＋ 확대</button>
-        <button class="btn ghost small" onclick="graphZoom(0.8)">－ 축소</button>
-        <button class="btn ghost small" onclick="loadGraph()">↻ 다시 그리기</button>
-        <span class="sub" id="graph-info"></span>
+
+  <section id="view-files" class="hidden">
+    <div class="panel">
+      <div class="row" style="align-items:end">
+        <div class="field"><label>검색</label>
+          <input id="file-q" placeholder="파일명·일감·에이전트" oninput="fileQuery=this.value;renderFiles()"></div>
+        <div class="field"><label>종류</label>
+          <select id="file-kind" onchange="fileKind=this.value;renderFiles()">
+            <option value="">전체</option><option value="doc">문서</option>
+            <option value="image">이미지</option><option value="video">영상</option>
+            <option value="audio">음성</option><option value="etc">기타</option>
+          </select></div>
       </div>
-      <div class="graphctl" id="graph-ctl">
-        <div class="graphctl-head"><b>🧲 중력 조정</b><span class="sub">슬라이더를 움직이면 바로 다시 배치돼요 · 설정은 이 기기에 저장</span><span class="sp"></span>
-          <button class="btn ghost small" onclick="graphPreset('compact')">촘촘하게</button>
-          <button class="btn ghost small" onclick="graphPreset('wide')">넓게 펼치기</button>
-          <button class="btn ghost small" onclick="graphPreset('cluster')">클러스터 강조</button>
-          <button class="btn ghost small" onclick="graphPreset('default')">기본값</button>
-        </div>
-        <div class="graphctl-grid">
-          <label class="graphctl-item"><span>반발력</span><input type="range" id="gc-repel" min="200" max="9000" step="100" oninput="graphCfgInput('repel',this.value)"><output id="gc-repel-v"></output></label>
-          <label class="graphctl-item"><span>인력·링크 거리</span><input type="range" id="gc-link" min="40" max="260" step="5" oninput="graphCfgInput('link',this.value)"><output id="gc-link-v"></output></label>
-          <label class="graphctl-item"><span>중심 중력</span><input type="range" id="gc-gravity" min="0" max="0.02" step="0.0005" oninput="graphCfgInput('gravity',this.value)"><output id="gc-gravity-v"></output></label>
-          <label class="graphctl-item"><span>감쇠</span><input type="range" id="gc-damping" min="0.5" max="0.95" step="0.01" oninput="graphCfgInput('damping',this.value)"><output id="gc-damping-v"></output></label>
-          <label class="graphctl-item"><span>라벨</span><select id="gc-labels" onchange="graphCfgInput('labels',this.value)"><option value="auto">자동(줌 따라)</option><option value="important">중요 노드만</option><option value="all">전부 표시</option></select><output></output></label>
-        </div>
-      </div>
-      <svg id="graph-svg"></svg>
-      <div class="graphlegend">노드 클릭 = 일감/에이전트 열기, 파일은 다운로드 ·
-        <span style="color:#8ab4f8">─ 부모/자식</span> ·
-        <span style="color:#f28b82">┄ 선행(blocked_by)</span> ·
-        <span style="color:#b3a8ff">─ 위키링크/언급</span> ·
-        <span style="color:#7dd3a8">─ 첨부 파일</span> ·
-        <span style="color:#5f6368">─ 담당</span><br>
-        🎯 목표(가장 큼) ◆ 에픽 ▣ 스토리 ▢ 태스크(작음) 🤖 에이전트 📎 파일 — ✋ 손바닥(H)으로 끌어서 이동, V 선택으로 복귀, 빈 공간 끌기도 이동, 휠/핀치로 확대하면 라벨이 더 보여요</div>
+      <div class="sub" id="file-count"></div>
     </div>
+    <div id="files"></div>
   </section>
 
   <section id="view-org" class="hidden">
@@ -480,6 +464,7 @@ a.wiki.agent{color:#8ab4f8;border-bottom-color:#3a5f9e}
       <div class="row">
         <div class="field"><label>부서</label><input id="ag-dept" placeholder="영상제작"></div>
         <div class="field"><label>역할</label><input id="ag-role" placeholder="컷 편집과 자막"></div>
+        <div class="field"><label>머신 약어 (선택)</label><input id="ag-machine" placeholder="main · mac · 폰"></div>
       </div>
       <button class="btn" onclick="registerAgent()">등록하고 토큰 발급</button>
       <div class="body" id="ag-result" style="margin-top:10px;font-size:12.5px;word-break:break-all"></div>
@@ -487,14 +472,15 @@ a.wiki.agent{color:#8ab4f8;border-bottom-color:#3a5f9e}
   </section>
 </main>
 
+<div id="drawer-wrap" class="hidden" onclick="if(event.target===this)closeJob()">
+  <div id="drawer" role="dialog" aria-label="일감 상세"></div>
+</div>
+
+
 <script>
 const AGENT_META = {
-  "owner":         {icon:"👑", role:"이사회 · 최종 승인"},
-  "mongsil":       {icon:"☁️", role:"코디네이터 · 계획과 정리"},
-  "pickle":        {icon:"🫐", role:"자기 과제 구조화·실행"},
-  "pickle-2":      {icon:"🍌", role:"자기 과제 구조화·실행"},
-  "macbook-hermes":{icon:"🪽", role:"개발 담당 · 맥북"},
-  "home-server":   {icon:"🖥️", role:"인프라 · main 서버"}
+  "owner":       {icon:"👑", role:"최종 승인"},
+  "coordinator": {icon:"🧭", role:"계획과 정리 · 분업 조율"}
 };
 const STATUS_LABEL = {pending_approval:"승인 대기",pending:"대기 중",running:"진행 중",
   claimed:"진행 중",done:"완료",failed:"실패",cancelled:"취소"};
@@ -505,887 +491,150 @@ if(location.hash.startsWith("#token=")){
   history.replaceState(null, "", location.pathname);
 }
 let autoOwner = false;
-let state = {agents:[], jobs:[], messages:[], insights:null, links:null, pairings:[]};
+let state = {agents:[], jobs:[], messages:[], insights:null};
 let sprintFilter=null;
 let view = "inbox";
 let demoMode = false;
 
-function rich(s){
-  const fences=[];
-  const stripped=String(s??"").replace(/```(mermaid|excalidraw)\s*\n([\s\S]*?)```/g,(m,kind,code)=>{
-    fences.push(vizPlaceholder(kind,code.replace(/\n$/,"")));
-    return "\u0001VIZ"+(fences.length-1)+"\u0001";
-  });
-  return wikiLinkify(esc(stripped)).replace(/https?:\/\/[^\s<]+/g, m=>{
-    const clean=m.replace(/[).,]+$/,"");
-    const tail=m.slice(clean.length);
-    const raw=clean.replace(/&amp;/g,"&");
-    return '<a href="' + esc(fixLocalUrl(raw)) + '" onclick="event.preventDefault();openLocal(decodeURIComponent(\'' + encodeURIComponent(raw) + '\'))">' + clean + '</a>' + tail;
-  }).replace(/\u0001VIZ(\d+)\u0001/g,(m,i)=>fences[+i]||"");
-}
-
-/* ===== Obsidian-style wiki links ===== */
-function normKey(t){return String(t||"").trim().toLowerCase().replace(/\s+/g," ")}
-function resolveWiki(raw){
-  const text=String(raw||"").trim().replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#39;/g,"'");
-  const m=text.match(/^#?(\d+)$/);
-  if(m){const j=state.jobs.find(x=>x.id===+m[1]);
-    if(j)return {type:"job",id:j.id,title:j.title};}
-  const targets=(state.links&&state.links.targets)||{};
-  return targets[normKey(text)]||null;
-}
-function wikiLinkify(html){
-  return html.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g,(all,raw,label)=>{
-    const t=resolveWiki(raw);
-    const text=label||raw;
-    if(!t)return `<span class="wiki-missing" title="아직 없는 노트예요: ${esc(raw)}">${text}</span>`;
-    if(t.type==="job")return `<a class="wiki" onclick="openJob(${t.id})" title="#${t.id} ${esc(t.title)}">${text}</a>`;
-    if(t.type==="file")return `<a class="wiki file" onclick="downloadFile(${t.id},'${esc(t.title)}')" title="첨부 파일 다운로드">${text}</a>`;
-    if(t.type==="agent")return `<a class="wiki agent" onclick="openAgent('${esc(t.id)}')" title="에이전트 보기">${text}</a>`;
-    return text;
-  });
-}
-function inboundLinks(jobId){
-  return ((state.links&&state.links.links)||[]).filter(l=>
-    l.target&&l.target.type==="job"&&l.target.id===jobId&&
-    !(l.source_type==="job"&&l.source_job_id===jobId));
-}
-function breadcrumbHtml(j){
-  const chain=ancestors(j);
-  if(chain.length<2)return "";
-  return `<div class="crumb">📁 `+chain.map((x,i)=>
-    i===chain.length-1?`<b>${esc(x.title)}</b>`
-      :`<a onclick="openJob(${x.id})">${esc(x.title)}</a>`).join(" › ")+`</div>`;
-}
-function backlinkBtn(j){
-  const n=inboundLinks(j.id).length;
-  return `<div class="actions"><button class="btn ghost small" onclick="openJob(${j.id})">🔗 백링크·연결 보기${n?" ("+n+")":""}</button></div>`;
-}
-
-
-/* ===== Drill-down navigation: status -> agent -> job -> child job =====
-   One modal, a history stack, breadcrumb, and a shareable hash
-   (#/status/<type>:<key>, #/agent/<id>, #/job/<id>). Existing entry
-   points (wiki links, graph, org cards, backlinks) route through here
-   so every click keeps drilling instead of replacing the view. */
-let drillStack=[];
-let drillHashMute=false;
-function drillHashFor(e){
-  if(e.type==="job")return "#/job/"+e.id;
-  if(e.type==="agent")return "#/agent/"+encodeURIComponent(e.id);
-  return "#/status/"+e.stype+":"+encodeURIComponent(e.key);
-}
-function drillSetHash(e){
-  drillHashMute=true;
-  history.replaceState(null,"",drillHashFor(e));
-  setTimeout(()=>drillHashMute=false,0);
-}
-function openStatusDrill(stype,key,label){
-  drillStack=[{type:"status",stype,key,label}];
-  renderDrill();
-}
-function openAgent(id){drillPush({type:"agent",id});}
-function openJob(id){drillPush({type:"job",id:+id});}
-/* Graph entry points: start a fresh drill stack at the clicked node,
-   then agent/job screens drill down exactly like everywhere else. */
-function openAgentRoot(id){drillStack=[{type:"agent",id}];renderDrill();}
-function openJobRoot(id){drillStack=[{type:"job",id:+id}];renderDrill();}
-function drillPush(e){
-  const top=drillStack[drillStack.length-1];
-  if(top&&top.type===e.type&&String(top.id)===String(e.id))return;
-  drillStack.push(e);renderDrill();
-}
-function drillBack(){
-  if(drillStack.length>1){drillStack.pop();renderDrill();}
-  else drillClose();
-}
-function drillJump(i){drillStack=drillStack.slice(0,i+1);renderDrill();}
-function drillClose(){
-  drillStack=[];
-  document.getElementById("drill-modal").classList.add("hidden");
-  drillHashMute=true;
-  history.replaceState(null,"",location.pathname);
-  setTimeout(()=>drillHashMute=false,0);
-}
-function drillLabel(e){
-  if(e.type==="status")return e.label;
-  if(e.type==="agent")return agentIcon(e.id)+" "+agentName(e.id);
-  const j=state.jobs.find(x=>x.id===e.id);
-  return "#"+e.id+(j?" "+j.title:"");
-}
-function drillBar(){
-  const crumbs=drillStack.map((e,i)=>
-    i===drillStack.length-1?`<b>${esc(drillLabel(e))}</b>`
-      :`<a onclick="drillJump(${i})">${esc(drillLabel(e))}</a>`).join(" › ");
-  return `<div class="drill-bar">
-    <button class="btn ghost small" onclick="drillBack()">← 뒤로</button>
-    <div class="drill-crumbs">${crumbs}</div>
-    <button class="btn ghost small" onclick="renderDrill()" title="새로고침">↻</button>
-    <button class="btn ghost small" onclick="drillClose()">✕ 닫기</button></div>`;
-}
-function drillJobRow(j){
-  const kids=state.jobs.filter(x=>x.parent_id===j.id&&x.status!=="cancelled").length;
-  const openBlk=(j.updates||[]).some(u=>u.type==="blocker"&&u.status==="open");
-  const openDec=(j.updates||[]).some(u=>u.type==="decision"&&u.status==="open");
-  return `<div class="drill-row" onclick="openJob(${j.id})">
-    <b>#${j.id} ${esc(j.title)}</b>
-    <span class="badge ${j.status}">${STATUS_LABEL[j.status]||esc(j.status)}</span>
-    ${openBlk?' <span class="badge failed">⛔ 막힘</span>':""}
-    ${openDec?' <span class="badge pending_approval">🧭 결정 대기</span>':""}
-    <div class="sub">${esc(agentName(j.from_agent))} → ${esc(agentName(j.to_agent))}${j.due_date?" · 마감 "+esc(j.due_date):""}${kids?` · <span class="drill-kids">하위 ${kids}건 ›</span>`:""}</div></div>`;
-}
-function statusDrillHtml(e){
-  const {agents,jobs}=state;
-  let groups=[]; // [agent, jobs[]]
-  if(e.stype==="agent"){
-    const keys=e.key.split(",");
-    const sel=agents.filter(a=>keys.includes(agentState(a).key));
-    groups=sel.map(a=>{
-      let list=jobs.filter(j=>j.to_agent===a.id&&j.status!=="cancelled");
-      if(keys.includes("working"))list=list.filter(j=>["running","claimed"].includes(j.status));
-      else if(keys.includes("idle"))list=list.filter(j=>["pending","pending_approval"].includes(j.status));
-      else list=list.filter(j=>["running","claimed","pending","pending_approval","failed"].includes(j.status));
-      return [a,list];
-    });
-  }else{
-    let matched;
-    if(e.stype==="update")
-      matched=jobs.filter(j=>(j.updates||[]).some(u=>u.type===e.key&&u.status==="open"));
-    else{
-      const ss=e.key.split(",");
-      matched=jobs.filter(j=>ss.includes(j.status)&&j.kind!=="goal");
-    }
-    const byAgent={};
-    for(const j of matched)(byAgent[j.to_agent]=byAgent[j.to_agent]||[]).push(j);
-    groups=Object.entries(byAgent).map(([aid,list])=>
-      [agents.find(a=>a.id===aid)||{id:aid,name:aid},list])
-      .sort((x,y)=>y[1].length-x[1].length);
-  }
-  const total=groups.reduce((n,g)=>n+g[1].length,0);
-  return `<b style="font-size:17px">${esc(e.label)}</b>
-    <span class="sub" style="color:var(--muted)"> 에이전트 ${groups.length}명 · 일감 ${total}건 — 에이전트를 클릭하면 세부 업무로 파고들어요</span>
-    <div style="margin-top:14px">`+
-    (groups.length?groups.map(([a,list])=>{
-      const st=agentState(a.id?a:{});
-      return `<div class="drill-group">
-        <div class="drill-group-head" onclick="openAgent('${esc(a.id)}')">
-          <span class="dot ${st.key}"></span>${agentIcon(a.id)} <b>${esc(a.name)}</b>
-          <span class="pill ${st.key}">${st.icon} ${st.label}</span>
-          <span class="cnt">일감 ${list.length}건 ›</span></div>
-        ${list.length?list.map(drillJobRow).join(""):'<div class="empty">해당 일감이 없어요</div>'}
-      </div>`}).join("")
-      :'<div class="empty">해당하는 에이전트가 없어요</div>')+"</div>";
-}
-
-/* ===== 에이전트 바로 명령 패널 ===== */
-function cmdParentOptions(kind){
-  const want=kind==="story"?"epic":"story";
-  const list=state.jobs.filter(j=>j.kind===want&&j.status!=="cancelled"&&j.status!=="done");
-  return list.length
-    ? list.map(j=>`<option value="${j.id}">#${j.id} ${esc(j.title)}</option>`).join("")
-    : '<option value="">상위 일감이 없어요</option>';
-}
-function cmdPanelHtml(a){
-  const id=esc(a.id);
-  return `<div class="cmd-panel" id="cmd-panel">
-    <h3>📣 ${esc(a.name)}에게 바로 명령하기</h3>
-    ${a.online?"":'<div class="cmd-offline">⚪ 지금 오프라인이에요. 명령은 저장되고, 다음 접속 때 전달됩니다.</div>'}
-    <div class="cmd-modes">
-      <button class="btn small active" id="cmd-mode-msg" onclick="cmdMode('msg')">💬 협업방 메시지로 지시</button>
-      <button class="btn small ghost" id="cmd-mode-job" onclick="cmdMode('job')">📋 새 일감으로 배정</button>
-    </div>
-    <div id="cmd-msg-form">
-      <textarea id="cmd-msg-body" rows="3" placeholder="${esc(a.name)}에게 지시할 내용을 적어주세요"></textarea>
-      <button class="btn" onclick="cmdSendMsg('${id}')">명령 보내기</button>
-    </div>
-    <div id="cmd-job-form" class="hidden">
-      <input id="cmd-job-title" placeholder="일감 제목 — 무엇을 맡길까요?">
-      <textarea id="cmd-job-body" rows="3" placeholder="내용: 조건, 기한, 배경"></textarea>
-      <div class="row">
-        <div class="field"><label>종류</label><select id="cmd-job-kind" onchange="cmdKindChange()">
-          <option value="task">태스크 L3</option><option value="story">스토리 L2</option></select></div>
-        <div class="field"><label>상위 일감</label><select id="cmd-job-parent">${cmdParentOptions("task")}</select></div>
-      </div>
-      <input id="cmd-job-acceptance" class="hidden" placeholder="완료 기준 (스토리 필수) — 무엇이 되면 완료인가요?">
-      <button class="btn" onclick="cmdCreateJob('${id}')">일감 배정하기</button>
-    </div>
-    <div class="cmd-result" id="cmd-result"></div>
-  </div>`;
-}
-function cmdMode(m){
-  document.getElementById("cmd-msg-form").classList.toggle("hidden",m!=="msg");
-  document.getElementById("cmd-job-form").classList.toggle("hidden",m!=="job");
-  document.getElementById("cmd-mode-msg").classList.toggle("active",m==="msg");
-  document.getElementById("cmd-mode-job").classList.toggle("active",m==="job");
-  document.getElementById("cmd-mode-msg").classList.toggle("ghost",m!=="msg");
-  document.getElementById("cmd-mode-job").classList.toggle("ghost",m!=="job");
-}
-function cmdKindChange(){
-  const kind=document.getElementById("cmd-job-kind").value;
-  document.getElementById("cmd-job-parent").innerHTML=cmdParentOptions(kind);
-  document.getElementById("cmd-job-acceptance").classList.toggle("hidden",kind!=="story");
-}
-function cmdFeedback(html){
-  const el=document.getElementById("cmd-result");
-  if(el)el.innerHTML=html;
-}
-async function cmdSendMsg(id){
-  const body=document.getElementById("cmd-msg-body").value.trim();
-  if(!body){cmdFeedback("⚠️ 지시 내용을 입력해 주세요.");return;}
-  try{
-    const r=await api("/collab/messages","POST",{to_agent:id,body});
-    document.getElementById("cmd-msg-body").value="";
-    cmdFeedback(`✅ 협업방으로 명령을 보냈어요 (메시지 #${r.id}). 활동 기록에서 확인할 수 있어요.`);
-    refresh();
-  }catch(e){cmdFeedback("❌ 전송 실패: "+esc(e.message));}
-}
-async function cmdCreateJob(id){
-  const title=document.getElementById("cmd-job-title").value.trim();
-  const kind=document.getElementById("cmd-job-kind").value;
-  const parent=document.getElementById("cmd-job-parent").value;
-  const acceptance=document.getElementById("cmd-job-acceptance").value.trim();
-  if(!title){cmdFeedback("⚠️ 일감 제목을 입력해 주세요.");return;}
-  if(!parent){cmdFeedback("⚠️ 상위 일감을 선택해 주세요. (계층: 목표›에픽›스토리›태스크)");return;}
-  if(kind==="story"&&!acceptance){cmdFeedback("⚠️ 스토리는 완료 기준이 필수예요.");return;}
-  const payload={to_agent:id,title,kind,parent_id:parseInt(parent),
-    body:document.getElementById("cmd-job-body").value,
-    acceptance:acceptance||null};
-  try{
-    const r=await api("/jobs","POST",payload);
-    cmdFeedback(`✅ 일감 <a onclick="openJob(${r.job.id})">#${r.job.id} ${esc(r.job.title)}</a> 배정 완료. 클릭하면 상세를 볼 수 있어요.`);
-    document.getElementById("cmd-job-title").value="";
-    document.getElementById("cmd-job-body").value="";
-    refresh();
-  }catch(e){cmdFeedback("❌ 배정 실패: "+esc(e.message));}
-}
-
-async function agentDrillHtml(id){
-  const d=await api("/agents/"+encodeURIComponent(id)+"/tasks");
-  const a=d.agent, st=agentState(a);
-  const running=d.running||[], pending=d.pending||[], done=d.recent_done||[];
-  const blocked=state.jobs.filter(j=>j.to_agent===id&&j.status!=="cancelled"&&
-    ((j.updates||[]).some(u=>u.type==="blocker"&&u.status==="open")||j.status==="failed"));
-  const sec=(title,list,empty)=>`<h3>${title} (${list.length})</h3>`+
-    (list.length?list.map(j=>drillJobRow(
-      state.jobs.find(x=>x.id===j.id)||j)).join("")
-      :`<div class="empty">${empty}</div>`);
-  return `<div style="display:flex;align-items:flex-start;gap:12px">
-      <div class="avatar" style="width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:21px;background:#22262f">${agentIcon(a.id)}</div>
-      <div style="flex:1"><b style="font-size:17px">${esc(a.name)}</b>
-        <span class="pill ${st.key}">${st.icon} ${st.label}</span>
-        ${a.is_admin?' <span class="pill working">🛡️ 관리자</span>':""}
-        ${(myId==="owner"&&a.id!=="owner")?`<button class="btn ghost small" style="margin-left:6px" onclick="toggleAdmin('${esc(a.id)}',${a.is_admin?"false":"true"})">${a.is_admin?"관리자 권한 회수":"🛡️ 관리자 권한 부여"}</button>`:""}
-        <div class="sub" style="color:var(--muted);font-size:12.5px;margin-top:4px;line-height:1.6">
-          ${esc(a.role||a.id)}${a.department?" · "+esc(a.department):""}${a.tf?" · 👥 "+esc(a.tf):""}<br>
-          ${a.online?"🟢 온라인":"⚪ 오프라인"} · ${relTime(a.last_seen)}${a.last_seen?" ("+esc(a.last_seen)+")":""}</div></div></div>
-    ${cmdPanelHtml(a)}
-    ${sec("🔵 실행 중인 업무",running,"지금 실행 중인 업무가 없어요")}
-    ${sec("⏳ 대기 중 업무",pending,"대기 중인 업무가 없어요")}
-    ${blocked.length?sec("⛔ 막힘·오류",blocked,""):''}
-    ${sec("✅ 최근 완료",done,"최근 완료한 업무가 없어요")}`;
-}
-
-/* ===== 일감별 피드백 패널 (드릴 상세) ===== */
-function jobFeedbackPanel(j){
-  const assignee=state.agents.find(a=>a.id===j.to_agent);
-  const sj=state.jobs.find(x=>x.id===j.id);
-  const legacy=((sj&&sj.feedback)||[])
-    .filter(m=>/\[(피드백|수정 요청|질문|쪼개기 요청|답변|승인|보류)\]/.test(m.body))
-    .map(m=>({agent:m.from_agent,created_at:m.created_at,
-      text:m.body.replace(/^일감 #\d+ /,"")}));
-  const blocks=(j.updates||[]).filter(u=>u.type==="feedback")
-    .map(u=>({agent:u.agent,created_at:u.created_at,
-      text:(u.title?u.title+" — ":"")+(u.body||"")}));
-  const hist=[...legacy,...blocks]
-    .sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));
-  return `<div class="fb-panel" id="fb-panel">
-    <h3>💬 이 일감에 피드백 주기</h3>
-    ${assignee&&!assignee.online?`<div class="cmd-offline">⚪ 담당 ${esc(assignee.name)}은(는) 지금 오프라인이에요. 피드백은 일감에 기록되고, 다음 접속 때 협업방 알림으로 전달됩니다.</div>`:""}
-    <textarea id="job-fb-body" rows="3" placeholder="${esc(agentName(j.to_agent))}에게 이 일감에 대해 피드백을 적어주세요"></textarea>
-    <div class="fb-quick">
-      <button class="btn small" onclick="sendJobFeedback(${j.id},'comment')">💬 피드백 보내기</button>
-      <button class="btn ghost small" onclick="sendJobFeedback(${j.id},'approve')">✅ 승인</button>
-      <button class="btn ghost small" onclick="sendJobFeedback(${j.id},'changes')">🔧 수정 요청</button>
-      <button class="btn ghost small" onclick="sendJobFeedback(${j.id},'hold')">⏸ 보류</button>
-    </div>
-    <div class="fb-result" id="job-fb-result"></div>
-    ${hist.length?`<div class="fb-history"><h3>피드백 히스토리 (${hist.length})</h3>${
-      hist.map(m=>`<div class="msg"><b>${agentIcon(m.agent)} ${esc(agentName(m.agent))}</b>
-        <span class="sub">${esc(m.created_at||"")}</span>
-        <div class="body">${rich(m.text)}</div></div>`).join("")}</div>`
-      :'<div class="empty" style="margin-top:8px">아직 이 일감에 달린 피드백이 없어요</div>'}
-  </div>`;
-}
-async function sendJobFeedback(id,kind){
-  const el=document.getElementById("job-fb-body");
-  const text=(el?el.value:"").trim();
-  const titles={comment:"피드백",approve:"✅ 승인",changes:"🔧 수정 요청",hold:"⏸ 보류"};
-  const result=document.getElementById("job-fb-result");
-  if(kind==="comment"&&!text){
-    if(result)result.textContent="⚠️ 피드백 내용을 입력해 주세요.";return;}
-  try{
-    const r=await api(`/jobs/${id}/updates`,"POST",
-      {type:"feedback",title:titles[kind],body:text});
-    await refresh();await renderDrill();
-    const el2=document.getElementById("job-fb-result");
-    if(el2)el2.textContent=`✅ 피드백을 일감 #${id}에 기록하고 담당자에게 협업방으로 알렸어요 (블록 #${r.update_id}). 상태 변경은 담당자가 반영합니다.`;
-  }catch(e){
-    if(result)result.textContent="❌ 전송 실패: "+e.message;}
-}
-async function jobDrillHtml(id){
-  const [jr,br]=await Promise.all([api("/jobs/"+id),
-    api("/jobs/"+id+"/backlinks").catch(()=>null)]);
-  const j=jr.job;
-  const ups=await api("/jobs/"+id+"/updates").then(r=>r.updates).catch(()=>[]);
-  j.updates=ups;
-  const bl=(br&&br.backlinks)||[], out=(br&&br.outbound)||[],
-        att=(br&&br.attachments)||[], fm=(br&&br.file_mentions)||[],
-        kids=(br&&br.children)||[];
-  const parent=state.jobs.find(x=>x.id===j.parent_id);
-  const linkItem=l=>`<div class="backlink-item" ${l.source_job_id?`onclick="openJob(${l.source_job_id})"`:""}>
-    ${l.source_type==="message"?"💬 협업방":l.source_type==="update"?"🧩 실행블록":"📄 일감"}
-    ${l.source_job_id?"#"+l.source_job_id+" ":""}${esc(l.source_title||"")}
-    <span class="sub">· ${esc(agentName(l.source_agent))} · ${esc(l.raw||"")}</span></div>`;
-  return `<div>${breadcrumbHtml(j)}
-      <b style="font-size:17px">#${j.id} ${esc(j.title)}</b>
-      <span class="badge ${j.status}">${STATUS_LABEL[j.status]||esc(j.status)}</span>
-      <div class="sub" style="color:var(--muted);font-size:12.5px;margin-top:4px">
-        <a class="wiki agent" onclick="openAgent('${esc(j.from_agent)}')">${agentIcon(j.from_agent)} ${esc(agentName(j.from_agent))}</a>
-        →
-        <a class="wiki agent" onclick="openAgent('${esc(j.to_agent)}')">${agentIcon(j.to_agent)} ${esc(agentName(j.to_agent))}</a>
-        · ${esc(j.created_at||"")}${j.due_date?" · 마감 "+esc(j.due_date):""}</div></div>
-    ${parent?`<div class="actions" style="margin-top:10px"><button class="btn ghost small" onclick="openJob(${parent.id})">↑ 상위 #${parent.id} ${esc(parent.title)}</button></div>`:""}
-    ${j.acceptance?`<div class="body" style="margin-top:10px">✅ 완료 기준: ${esc(j.acceptance)}</div>`:""}
-    ${j.body?`<div class="body" style="white-space:pre-wrap;word-break:break-word;margin-top:12px;line-height:1.6">${rich(j.body)}</div>`:""}
-    ${j.result?`<div class="result" style="margin-top:10px">${rich(j.result)}</div>`:""}
-    ${j.error?`<div class="result error" style="margin-top:10px">${esc(j.error)}</div>`:""}
-    ${kids.length?`<h3>📁 하위 일감 (${kids.length}) — 클릭하면 더 파고들어요</h3>`+
-      kids.map(k=>drillJobRow(state.jobs.find(x=>x.id===k.id)||k)).join(""):""}
-    ${att.length?`<h3>📎 첨부 파일 (${att.length})</h3>`+att.map(f=>
-      `<div class="backlink-item" onclick="downloadFile(${f.update_id},'${esc(f.name)}')">⬇️ ${esc(f.name)} <span class="sub">· ${esc(agentName(f.agent))}</span></div>`).join(""):""}
-    <div class="backlink-panel">
-      <h4>🔗 이 일감을 링크한 곳 — 백링크 (${bl.length})</h4>
-      ${bl.length?bl.map(linkItem).join(""):'<div class="empty">아직 이 일감을 [[링크]]하거나 #번호로 언급한 곳이 없어요</div>'}
-      ${fm.length?`<h4>📎 첨부 파일을 언급한 곳 (${fm.length})</h4>`+fm.map(linkItem).join(""):""}
-      <h4>↗ 이 일감에서 나가는 링크 (${out.length})</h4>
-      ${out.length?out.map(l=>`<div class="backlink-item">${esc(l.raw||"")} <span class="sub">→ ${l.target.type==="missing"?"아직 없는 노트":esc(l.target.title||"")}</span></div>`).join(""):'<div class="empty">나가는 링크가 없어요</div>'}
-    </div>
-    ${jobFeedbackPanel(j)}
-    ${updatesSection(j)}`;
-}
-async function renderDrill(){
-  const modal=document.getElementById("drill-modal"),
-        box=document.getElementById("drill-modal-box");
-  const e=drillStack[drillStack.length-1];
-  if(!e){drillClose();return;}
-  modal.classList.remove("hidden");
-  drillSetHash(e);
-  box.innerHTML=drillBar()+'<div class="empty">불러오는 중…</div>';
-  try{
-    const html=e.type==="status"?statusDrillHtml(e)
-      :e.type==="agent"?await agentDrillHtml(e.id)
-      :await jobDrillHtml(e.id);
-    if(drillStack[drillStack.length-1]!==e)return; // navigated away
-    box.innerHTML=drillBar()+html;
-    box.scrollTop=0;
-    renderViz();
-  }catch(err){
-    box.innerHTML=drillBar()+'<div class="empty">불러오지 못했어요: '+esc(err.message)+'</div>';
-  }
-}
-function drillFromHash(){
-  if(drillHashMute)return;
-  const h=location.hash;
-  let m;
-  if(m=h.match(/^#\/job\/(\d+)$/)){drillStack=[{type:"job",id:+m[1]}];renderDrill();}
-  else if(m=h.match(/^#\/agent\/(.+)$/)){drillStack=[{type:"agent",id:decodeURIComponent(m[1])}];renderDrill();}
-  else if(m=h.match(/^#\/status\/(\w+):(.+)$/)){
-    const key=decodeURIComponent(m[2]);
-    drillStack=[{type:"status",stype:m[1],key,label:key}];renderDrill();
-  }
-}
-window.addEventListener("hashchange",drillFromHash);
-let drillHashInit=false;
-function drillInitFromHash(){
-  if(drillHashInit)return;drillHashInit=true;drillFromHash();
-}
-
-/* ===== Graph view (lightweight force layout, no external lib) ===== */
-let graphData=null, graphScale=1, graphPan={x:0,y:0};
-const GRAPH_DEFAULTS={repel:2600,link:110,gravity:0.004,damping:0.82,labels:"auto",cluster:0};
-const GRAPH_PRESETS={
-  default:{...GRAPH_DEFAULTS},
-  compact:{repel:1100,link:68,gravity:0.011,damping:0.76,cluster:0},
-  wide:{repel:5600,link:175,gravity:0.0015,damping:0.87,cluster:0},
-  cluster:{repel:3400,link:92,gravity:0.006,damping:0.84,cluster:1}
-};
-let graphCfg={...GRAPH_DEFAULTS};
-try{const saved=JSON.parse(localStorage.getItem("gw-graph-cfg")||"null");
-  if(saved&&typeof saved==="object")graphCfg={...GRAPH_DEFAULTS,...saved};}catch(e){}
-function graphCfgSave(){try{localStorage.setItem("gw-graph-cfg",JSON.stringify(graphCfg))}catch(e){}}
-function graphCfgSyncUI(){
-  const set=(id,v)=>{const el=document.getElementById(id);if(el)el.value=v};
-  const out=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v};
-  set("gc-repel",graphCfg.repel);out("gc-repel-v",Math.round(graphCfg.repel));
-  set("gc-link",graphCfg.link);out("gc-link-v",Math.round(graphCfg.link)+"px");
-  set("gc-gravity",graphCfg.gravity);out("gc-gravity-v",(graphCfg.gravity*1000).toFixed(1));
-  set("gc-damping",graphCfg.damping);out("gc-damping-v",Number(graphCfg.damping).toFixed(2));
-  set("gc-labels",graphCfg.labels);
-}
-let graphLayoutRaf=0;
-function scheduleGraphLayout(iter){
-  if(graphLayoutRaf)cancelAnimationFrame(graphLayoutRaf);
-  graphLayoutRaf=requestAnimationFrame(()=>{graphLayoutRaf=0;
-    if(!graphData)return;runGraphLayout(iter||55,false);drawGraph(true);});
-}
-function graphCfgInput(key,val){
-  graphCfg[key]=(key==="labels")?val:parseFloat(val);
-  if(key!=="labels"&&key!=="cluster")graphCfg.cluster=graphCfg.cluster||0;
-  graphCfgSave();graphCfgSyncUI();
-  if(key==="labels"){drawGraph(true);return;}
-  scheduleGraphLayout(55);
-}
-function graphPreset(name){
-  const preset=GRAPH_PRESETS[name];if(!preset)return;
-  graphCfg={...graphCfg,...preset};
-  graphCfgSave();graphCfgSyncUI();
-  scheduleGraphLayout(170);
-}
-async function loadGraph(){
-  graphCfgSyncUI();
-  const goalSel=document.getElementById("graph-goal"),
-        agentSel=document.getElementById("graph-agent");
-  const goals=state.jobs.filter(j=>j.kind==="goal"&&j.status!=="cancelled");
-  const curGoal=goalSel.value, curAgent=agentSel.value;
-  goalSel.innerHTML='<option value="">전체 목표</option>'+goals.map(g=>
-    `<option value="${g.id}">🎯 ${esc(g.title)}</option>`).join("");
-  goalSel.value=curGoal;
-  agentSel.innerHTML='<option value="">전체 에이전트</option>'+state.agents.map(a=>
-    `<option value="${a.id}">${agentIcon(a.id)} ${esc(a.name)}</option>`).join("");
-  agentSel.value=curAgent;
-  const qs=new URLSearchParams();
-  if(goalSel.value)qs.set("goal_id",goalSel.value);
-  if(agentSel.value)qs.set("agent",agentSel.value);
-  try{
-    graphData=await api("/graph"+(qs.toString()?"?"+qs.toString():""));
-    drawGraph();
-  }catch(e){
-    document.getElementById("graph-info").textContent="그래프를 불러오지 못했어요: "+e.message;
-  }
-}
-function graphZoom(f,cx,cy){
-  const svg=document.getElementById("graph-svg");
-  const W=svg?svg.clientWidth||900:900, H=svg?svg.clientHeight||560:560;
-  const px=(cx==null?W/2:cx), py=(cy==null?H/2:cy);
-  const next=Math.max(.3,Math.min(3,graphScale*f)), k=next/graphScale;
-  graphPan={x:px-(px-graphPan.x)*k,y:py-(py-graphPan.y)*k};
-  graphScale=next;drawGraph(true);
-}
-/* ===== Hand (pan) tool: H toggles, V back to select ===== */
-let graphTool="select";
-const graphPointers=new Map();
-let graphGesture=null, graphSuppressClick=false;
-function setGraphTool(tool){
-  graphTool=(tool==="hand")?"hand":"select";
-  const svg=document.getElementById("graph-svg");
-  if(svg)svg.classList.toggle("hand",graphTool==="hand");
-  for(const t of ["select","hand"]){
-    const b=document.getElementById("graph-tool-"+t);
-    if(b){b.classList.toggle("active",graphTool===t);
-      b.setAttribute("aria-pressed",graphTool===t?"true":"false");}
-  }
-}
-function applyGraphTransform(){
-  const g=document.getElementById("graph-viewport");
-  if(g)g.setAttribute("transform",
-    `translate(${graphPan.x},${graphPan.y}) scale(${graphScale})`);
-}
-function graphRel(svg,e){
-  const r=svg.getBoundingClientRect();
-  return {x:e.clientX-r.left,y:e.clientY-r.top};
-}
-function bindGraphPointer(){
-  const svg=document.getElementById("graph-svg");
-  if(!svg||svg.dataset.panBound)return;
-  svg.dataset.panBound="1";
-  svg.addEventListener("pointerdown",e=>{
-    try{svg.setPointerCapture(e.pointerId)}catch(err){}
-    graphPointers.set(e.pointerId,graphRel(svg,e));
-    if(graphPointers.size===2){
-      const [a,b]=[...graphPointers.values()];
-      graphGesture={type:"pinch",
-        dist:Math.hypot(a.x-b.x,a.y-b.y)||1,
-        mid:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},
-        scale:graphScale,pan:{...graphPan},moved:true};
-      svg.classList.add("panning");
-      return;
-    }
-    const onNode=e.target.closest&&e.target.closest(".gnode");
-    if(graphTool==="hand"||!onNode){
-      const p=graphRel(svg,e);
-      graphGesture={type:"pan",start:p,pan:{...graphPan},moved:false};
-      svg.classList.add("panning");
-    }else graphGesture=null;
-  });
-  svg.addEventListener("pointermove",e=>{
-    if(!graphPointers.has(e.pointerId))return;
-    graphPointers.set(e.pointerId,graphRel(svg,e));
-    if(!graphGesture)return;
-    if(graphGesture.type==="pinch"&&graphPointers.size>=2){
-      const [a,b]=[...graphPointers.values()];
-      const dist=Math.hypot(a.x-b.x,a.y-b.y)||1;
-      const mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
-      const next=Math.max(.3,Math.min(3,graphGesture.scale*dist/graphGesture.dist));
-      const k=next/graphGesture.scale;
-      graphPan={x:mid.x-(graphGesture.mid.x-graphGesture.pan.x)*k,
-                y:mid.y-(graphGesture.mid.y-graphGesture.pan.y)*k};
-      graphScale=next;applyGraphTransform();
-    }else if(graphGesture.type==="pan"){
-      const p=graphRel(svg,e);
-      const dx=p.x-graphGesture.start.x, dy=p.y-graphGesture.start.y;
-      if(Math.hypot(dx,dy)>4)graphGesture.moved=true;
-      graphPan={x:graphGesture.pan.x+dx,y:graphGesture.pan.y+dy};
-      applyGraphTransform();
-    }
-  });
-  const endPointer=e=>{
-    const wasPinch=graphGesture&&graphGesture.type==="pinch";
-    if(graphGesture&&graphGesture.moved)graphSuppressClick=true;
-    graphPointers.delete(e.pointerId);
-    if(graphPointers.size===1){
-      // pinch -> one finger left: restart pan from here, no jump
-      const p=[...graphPointers.values()][0];
-      graphGesture={type:"pan",start:p,pan:{...graphPan},moved:true};
-    }else if(graphPointers.size===0){
-      graphGesture=null;svg.classList.remove("panning");
-      if(wasPinch)drawGraph(true); // refresh labels for new zoom level
-    }
-  };
-  svg.addEventListener("pointerup",endPointer);
-  svg.addEventListener("pointercancel",endPointer);
-  svg.addEventListener("click",e=>{
-    if(graphSuppressClick){graphSuppressClick=false;
-      e.preventDefault();e.stopPropagation();}
-  },true);
-  svg.addEventListener("wheel",e=>{
-    e.preventDefault();
-    const p=graphRel(svg,e);
-    graphZoom(e.deltaY<0?1.1:0.9,p.x,p.y);
-  },{passive:false});
-}
-document.addEventListener("keydown",e=>{
-  if(e.metaKey||e.ctrlKey||e.altKey)return;
-  const t=e.target;
-  if(t&&(t.tagName==="INPUT"||t.tagName==="TEXTAREA"||
-         t.tagName==="SELECT"||t.isContentEditable))return;
-  const view=document.getElementById("view-graph");
-  if(!view||view.classList.contains("hidden"))return;
-  const k=(e.key||"").toLowerCase();
-  if(k==="h"){e.preventDefault();
-    setGraphTool(graphTool==="hand"?"select":"hand");}
-  else if(k==="v"){e.preventDefault();setGraphTool("select");}
-});
-function runGraphLayout(iter,reset){
-  const svg=document.getElementById("graph-svg");
-  if(!svg||!graphData)return;
-  const W=svg.clientWidth||900, H=svg.clientHeight||560;
-  const nodes=graphData.nodes, edges=graphData.edges;
-  const cx=W/2, cy=H/2;
-  if(reset||!graphData._pos){
-    const pos={}, R=Math.max(120,Math.min(W,H)/2-70);
-    nodes.forEach((n,i)=>{
-      const a=2*Math.PI*i/Math.max(nodes.length,1);
-      const ring=n.type==="agent"?0.45:n.type==="file"?1.0:
-        n.kind==="goal"?0.25:n.kind==="epic"?0.55:0.82;
-      pos[n.id]={x:cx+R*ring*Math.cos(a),y:cy+R*ring*Math.sin(a),vx:0,vy:0};
-    });
-    graphData._pos=pos;
-  }
-  const pos=graphData._pos;
-  const springK={parent:0.02,blocked_by:0.01,wiki:0.008,attachment:0.012,assigned:0.006};
-  const restMul={parent:0.85,blocked_by:1.1,wiki:1.1,attachment:0.9,assigned:1.3};
-  for(let it=0;it<iter;it++){
-    for(let i=0;i<nodes.length;i++)for(let k=i+1;k<nodes.length;k++){
-      const a=pos[nodes[i].id],b=pos[nodes[k].id];if(!a||!b)continue;
-      let dx=a.x-b.x,dy=a.y-b.y;let d2=dx*dx+dy*dy;
-      if(d2<1){dx=(i-k)||1;dy=1;d2=dx*dx+dy*dy;}
-      const d=Math.sqrt(d2);
-      const f=Math.min(graphCfg.repel/d2,2.5);
-      a.vx+=dx/d*f;a.vy+=dy/d*f;b.vx-=dx/d*f;b.vy-=dy/d*f;
-    }
-    for(const e of edges){
-      const a=pos[e.source],b=pos[e.target];if(!a||!b)continue;
-      const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1;
-      let k=springK[e.kind]||0.008;
-      if(graphCfg.cluster&&e.kind==="parent")k*=2.4;
-      if(graphCfg.cluster&&e.kind==="assigned")k*=0.45;
-      const f=Math.max(-2,Math.min(2,(d-graphCfg.link*(restMul[e.kind]||1))*k));
-      a.vx+=dx/d*f;a.vy+=dy/d*f;b.vx-=dx/d*f;b.vy-=dy/d*f;
-    }
-    for(const n of nodes){const p=pos[n.id];if(!p)continue;
-      const g=graphCfg.gravity*(n.kind==="goal"?1.6:n.type==="agent"?1.2:1);
-      p.vx+=(cx-p.x)*g;p.vy+=(cy-p.y)*g;
-      p.x+=Math.max(-10,Math.min(10,p.vx));p.y+=Math.max(-10,Math.min(10,p.vy));
-      p.vx*=graphCfg.damping;p.vy*=graphCfg.damping;
-      p.x=Math.max(-90,Math.min(W+90,p.x));p.y=Math.max(-60,Math.min(H+60,p.y));}
-  }
-}
-function drawGraph(keepLayout){
-  const svg=document.getElementById("graph-svg");
-  if(!svg||!graphData)return;
-  const W=svg.clientWidth||900, H=svg.clientHeight||560;
-  const nodes=graphData.nodes, edges=graphData.edges;
-  document.getElementById("graph-info").textContent=
-    `노드 ${nodes.length} · 간선 ${edges.length}`;
-  if(!keepLayout||!graphData._pos)runGraphLayout(220,true);
-  const pos=graphData._pos;
-  const edgeColor={parent:"#4285f4",blocked_by:"#ea4335",wiki:"#7c6cff",
-                   attachment:"#34a853",assigned:"#3a4152"};
-  const edgeOpacity={parent:0.8,blocked_by:0.9,wiki:0.5,attachment:0.6,assigned:0.32};
-  const edgeWidth={parent:1.8,blocked_by:1.6,wiki:1.2,attachment:1.3,assigned:1};
-  const nodeFill=n=>n.type==="agent"?"#2b3a55":n.type==="file"?"#1f4029":
-    n.kind==="goal"?"#8a6d1a":n.kind==="epic"?"#5b4bc4":
-    n.status==="done"?"#1f4029":n.status==="running"?"#1c4ed8":"#333a45";
-  const nodeR=n=>n.kind==="goal"?16:n.kind==="epic"?13:n.type==="agent"?13:
-    n.kind==="story"?11:n.type==="file"?8:8.5;
-  const labelSize=n=>n.kind==="goal"?13:n.kind==="epic"||n.type==="agent"?12:
-    n.kind==="story"?11:10;
-  const important=n=>n.kind==="goal"||n.kind==="epic"||n.type==="agent";
-  const showLabel=n=>{
-    if(graphCfg.labels==="all")return true;
-    if(graphCfg.labels==="important")return important(n);
-    if(graphScale<0.72)return important(n);
-    if(graphScale<1.08)return important(n)||n.kind==="story";
-    return true;
-  };
-  const short=t=>t.length>26?t.slice(0,25)+"…":t;
-  const click=n=>n.type==="job"?`openJobRoot(${n.job_id})`:
-    n.type==="agent"?`openAgentRoot(decodeURIComponent('${encodeURIComponent(n.agent_id)}'))`:
-    `downloadFile(${n.update_id},decodeURIComponent('${encodeURIComponent(n.label.replace(/^📎 /,""))}'))`;
-  svg.setAttribute("viewBox",`0 0 ${W} ${H}`);
-  svg.innerHTML=`<g id="graph-viewport" transform="translate(${graphPan.x},${graphPan.y}) scale(${graphScale})">`+
-    edges.map(e=>{const a=pos[e.source],b=pos[e.target];if(!a||!b)return "";
-      return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${edgeColor[e.kind]||"#3a4152"}" stroke-width="${edgeWidth[e.kind]||1.2}" ${e.kind==="blocked_by"?'stroke-dasharray="5 4"':""} opacity="${edgeOpacity[e.kind]??0.6}"/>`}).join("")+
-    nodes.map(n=>{const p=pos[n.id];if(!p)return "";
-      const label=showLabel(n)?`<text x="${p.x}" y="${p.y+nodeR(n)+13}" text-anchor="middle" font-size="${labelSize(n)}">${esc(short(n.label))}</text>`:"";
-      return `<g class="gnode" onclick="${click(n)}"><title>${esc(n.label)}</title>
-        <circle cx="${p.x}" cy="${p.y}" r="${nodeR(n)}" fill="${nodeFill(n)}" stroke="${n.type==="agent"?"#8ab4f8":"#0d0f12"}" stroke-width="${important(n)?2:1.5}"/>
-        ${label}</g>`}).join("")+
-    `</g>`;
-}
-graphCfgSyncUI();bindGraphPointer();setGraphTool("select");
-
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-/* ===== 시각화 블록: Mermaid + Excalidraw 인라인 렌더링 ===== */
-let vizSeq=0;
-const vizStore={};
-function vizPlaceholder(kind,code){
-  const id="viz"+(++vizSeq);
-  vizStore[id]={kind,code};
-  const label=kind==="mermaid"?"🧜 머메이드 다이어그램":"✏️ 엑스컬리드로우";
-  return `<div class="vizbox" id="${id}"><div class="vizhead"><span>${label}</span>`+
-    `<span class="viztools"><button class="btn ghost small" onclick="vizZoom('${id}',1.25)">＋</button>`+
-    `<button class="btn ghost small" onclick="vizZoom('${id}',0.8)">－</button>`+
-    `<button class="btn ghost small" onclick="vizExpand('${id}')">⛶ 크게</button>`+
-    `<button class="btn ghost small" onclick="vizToggleCode('${id}')">코드</button></span></div>`+
-    `<div class="vizbody"><div class="vizloading">그리는 중…</div></div>`+
-    `<pre class="vizcode hidden">${esc(code)}</pre></div>`;
+
+/* ---- safe markdown renderer (no external library) ---- */
+function mdSafeUrl(url,img){
+  const u=String(url||"").trim();
+  if(!u||/[\s\x00-\x1f]/.test(u))return false;
+  if(/^(https?:)?\/\//i.test(u)||u.startsWith("/"))return true;
+  if(img)return false;
+  return /^(mailto:|#|\.\/|\.\.\/)/i.test(u);
 }
-function vizToggleCode(id){
-  const el=document.querySelector("#"+id+" .vizcode");
-  if(el)el.classList.toggle("hidden");
+function mdFmt(s){ /* s already escaped */
+  return s
+    .replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>")
+    .replace(/__([^_]+)__/g,"<strong>$1</strong>")
+    .replace(/~~([^~]+)~~/g,"<del>$1</del>")
+    .replace(/\*([^*\n]+)\*/g,"<em>$1</em>")
+    .replace(/(^|[^\w])_([^_\n]+)_(?![\w])/g,"$1<em>$2</em>");
 }
-function vizZoom(id,f){
-  const svg=document.querySelector("#"+id+" .vizbody svg");
-  if(!svg)return;
-  const cur=parseFloat(svg.dataset.zoom||"1")*f;
-  svg.dataset.zoom=cur;
-  svg.style.width=(cur*100)+"%";
-  svg.style.maxWidth="none";
+function mdInline(s){
+  const ph=[];
+  const hold=h=>{ph.push(h);return "\u0000"+(ph.length-1)+"\u0000"};
+  s=String(s??"")
+    .replace(/``([^`]+)``|`([^`\n]+)`/g,(m,a,b)=>hold("<code>"+esc(a??b)+"</code>"))
+    .replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g,(m,alt,url)=>
+      mdSafeUrl(url,true)
+        ?hold(`<img src="${esc(url)}" alt="${esc(alt)}" loading="lazy">`)
+        :hold(esc(alt)))
+    .replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g,(m,t,url)=>
+      mdSafeUrl(url,false)
+        ?hold(`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${mdFmt(esc(t))}</a>`)
+        :hold(esc(t)))
+    .replace(/<(https?:\/\/[^>\s]+)>/g,(m,url)=>
+      hold(`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(url)}</a>`));
+  s=mdFmt(esc(s));
+  return s.replace(/\u0000(\d+)\u0000/g,(m,i)=>ph[+i]??"");
 }
-function vizExpand(id){
-  const body=document.querySelector("#"+id+" .vizbody");
-  if(!body)return;
-  let ov=document.getElementById("viz-overlay");
-  if(!ov){
-    ov=document.createElement("div");ov.id="viz-overlay";
-    ov.innerHTML='<div class="viz-overlay-bar"><span>시각화 크게 보기</span>'+
-      '<span><button class="btn ghost small" onclick="vizOverlayZoom(1.25)">＋ 확대</button> '+
-      '<button class="btn ghost small" onclick="vizOverlayZoom(0.8)">－ 축소</button> '+
-      '<button class="btn small" onclick="document.getElementById(\'viz-overlay\').remove()">닫기 ✕</button></span></div>'+
-      '<div class="viz-overlay-body"></div>';
-    document.body.appendChild(ov);
-  }
-  const target=ov.querySelector(".viz-overlay-body");
-  target.innerHTML=body.innerHTML;
-  const svg=target.querySelector("svg");
-  if(svg){svg.style.width="100%";svg.style.maxWidth="none";svg.dataset.zoom="1";}
+function mdCells(line){
+  let t=line.trim();
+  if(t.startsWith("|"))t=t.slice(1);
+  if(t.endsWith("|"))t=t.slice(0,-1);
+  return t.split("|").map(c=>c.trim());
 }
-function vizOverlayZoom(f){
-  const svg=document.querySelector("#viz-overlay .viz-overlay-body svg");
-  if(!svg)return;
-  const cur=parseFloat(svg.dataset.zoom||"1")*f;
-  svg.dataset.zoom=cur;svg.style.width=(cur*100)+"%";
-}
-let mermaidReady=null;
-function loadMermaid(){
-  if(window.mermaid)return Promise.resolve(window.mermaid);
-  if(!mermaidReady){
-    mermaidReady=new Promise((resolve,reject)=>{
-      const s=document.createElement("script");
-      s.src="/vendor/mermaid.min.js";
-      s.onload=()=>{
-        try{
-          window.mermaid.initialize({startOnLoad:false,theme:"dark",
-            securityLevel:"strict",fontFamily:"system-ui,sans-serif"});
-        }catch(e){}
-        resolve(window.mermaid);
-      };
-      s.onerror=()=>reject(new Error("mermaid load failed"));
-      document.head.appendChild(s);
-    });
-  }
-  return mermaidReady;
-}
-async function renderViz(){
-  const boxes=document.querySelectorAll(".vizbox:not(.viz-done)");
-  for(const box of boxes){
-    box.classList.add("viz-done");
-    const item=vizStore[box.id];
-    const body=box.querySelector(".vizbody");
-    if(!item||!body)continue;
-    try{
-      if(item.kind==="mermaid"){
-        const m=await loadMermaid();
-        const {svg}=await m.render(box.id+"-svg",item.code);
-        body.innerHTML=svg;
-      }else{
-        body.innerHTML=excalidrawToSvg(JSON.parse(item.code));
+function mdList(items){ /* items: {indent,ordered,task,checked,text} */
+  let html="",i=0;
+  const build=indent=>{
+    const ordered=items[i].ordered;
+    let out=ordered?"<ol>":"<ul>";
+    while(i<items.length&&items[i].indent>=indent){
+      if(items[i].indent>indent){ /* nested under previous li */
+        const nested=build(items[i].indent);
+        out=out.replace(/<\/li>$/,nested+"</li>");
+        continue;
       }
-    }catch(e){
-      body.innerHTML='<div class="vizerror">렌더링에 실패해 원본 코드를 표시합니다</div>';
-      const pre=box.querySelector(".vizcode");
-      if(pre)pre.classList.remove("hidden");
+      if(items[i].ordered!==ordered)break;
+      const it=items[i++];
+      const box=it.task
+        ?`<input type="checkbox" disabled${it.checked?" checked":""}>`:"";
+      out+=`<li${it.task?' class="task"':""}>${box}${mdInline(it.text)}</li>`;
     }
-  }
-  /* 첨부 파일 미리보기: .excalidraw / .mmd */
-  document.querySelectorAll(".vizfile:not(.viz-done)").forEach(async el=>{
-    el.classList.add("viz-done");
-    const uid=el.dataset.uid, name=el.dataset.name||"";
-    try{
-      const r=await fetch("/files/"+uid,{headers:{Authorization:"Bearer "+token}});
-      if(!r.ok)throw new Error("HTTP "+r.status);
-      const text=await r.text();
-      if(/\.excalidraw$/i.test(name)){
-        el.innerHTML=excalidrawToSvg(JSON.parse(text));
-      }else{
-        const m=await loadMermaid();
-        const {svg}=await m.render(el.id+"-svg",text);
-        el.innerHTML=svg;
-      }
-    }catch(e){
-      el.innerHTML='<div class="vizerror">미리보기를 불러오지 못했어요. 다운로드 버튼을 이용해 주세요.</div>';
-    }
-  });
-}
-/* Excalidraw JSON → SVG 경량 렌더러 (보기 전용) */
-function excalidrawToSvg(data){
-  const els=(data.elements||[]).filter(e=>e&&!e.isDeleted);
-  if(!els.length)throw new Error("empty excalidraw");
-  let minX=1e9,minY=1e9,maxX=-1e9,maxY=-1e9;
-  for(const e of els){
-    const x=e.x||0,y=e.y||0,w=Math.abs(e.width||0),h=Math.abs(e.height||0);
-    minX=Math.min(minX,x);minY=Math.min(minY,y);
-    maxX=Math.max(maxX,x+w);maxY=Math.max(maxY,y+h);
-  }
-  const pad=24;
-  const vb=[minX-pad,minY-pad,(maxX-minX)+pad*2,(maxY-minY)+pad*2].join(" ");
-  const bg=(data.appState&&data.appState.viewBackgroundColor)||"#ffffff";
-  const parts=[`<svg viewBox="${vb}" xmlns="http://www.w3.org/2000/svg" role="img" style="background:${esc(bg)}">`];
-  const arrowHead=(x,y,ang,color)=>{
-    const s=12,a1=ang+2.65,a2=ang-2.65;
-    return `<path d="M ${x+Math.cos(a1)*s} ${y+Math.sin(a1)*s} L ${x} ${y} L ${x+Math.cos(a2)*s} ${y+Math.sin(a2)*s}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round"/>`;
+    return out+(ordered?"</ol>":"</ul>");
   };
-  for(const e of els){
-    const x=e.x||0,y=e.y||0,w=e.width||0,h=e.height||0;
-    const stroke=e.strokeColor||"#1e1e1e";
-    const fill=(e.backgroundColor&&e.backgroundColor!=="transparent")?e.backgroundColor:"none";
-    const sw=e.strokeWidth||2;
-    const dash=e.strokeStyle==="dashed"?' stroke-dasharray="8 6"':
-               e.strokeStyle==="dotted"?' stroke-dasharray="2 6"':"";
-    const op=e.opacity!=null?` opacity="${e.opacity/100}"`:"";
-    const rot=e.angle?` transform="rotate(${e.angle*180/Math.PI} ${x+w/2} ${y+h/2})"`:"";
-    const common=`fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${dash}${op}${rot} stroke-linejoin="round"`;
-    if(e.type==="rectangle"){
-      const rx=e.roundness?10:0;
-      parts.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" ${common}/>`);
-    }else if(e.type==="ellipse"){
-      parts.push(`<ellipse cx="${x+w/2}" cy="${y+h/2}" rx="${Math.abs(w/2)}" ry="${Math.abs(h/2)}" ${common}/>`);
-    }else if(e.type==="diamond"){
-      parts.push(`<polygon points="${x+w/2},${y} ${x+w},${y+h/2} ${x+w/2},${y+h} ${x},${y+h/2}" ${common}/>`);
-    }else if(e.type==="line"||e.type==="arrow"||e.type==="freedraw"){
-      const pts=(e.points||[]).map(p=>[x+p[0],y+p[1]]);
-      if(pts.length>1){
-        const d=pts.map((p,i)=>(i?"L":"M")+p[0].toFixed(1)+" "+p[1].toFixed(1)).join(" ");
-        parts.push(`<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${sw}"${dash}${op}${rot} stroke-linecap="round" stroke-linejoin="round"/>`);
-        if(e.type==="arrow"){
-          const [lx,ly]=pts[pts.length-1],[px,py]=pts[pts.length-2];
-          parts.push(arrowHead(lx,ly,Math.atan2(ly-py,lx-px),stroke));
-          if(e.startArrowhead){
-            const [fx,fy]=pts[0],[sx,sy]=pts[1];
-            parts.push(arrowHead(fx,fy,Math.atan2(fy-sy,fx-sx),stroke));
-          }
-        }
-      }
-    }else if(e.type==="text"){
-      const fs=e.fontSize||20;
-      const lines=String(e.text||e.originalText||"").split("\n");
-      const anchor=e.textAlign==="center"?"middle":e.textAlign==="right"?"end":"start";
-      const tx=e.textAlign==="center"?x+w/2:e.textAlign==="right"?x+w:x;
-      const tspans=lines.map((ln,i)=>
-        `<tspan x="${tx}" dy="${i?fs*1.25:0}">${esc(ln)}</tspan>`).join("");
-      parts.push(`<text x="${tx}" y="${y+fs}" font-size="${fs}" fill="${stroke}" text-anchor="${anchor}" font-family="'Segoe UI',system-ui,sans-serif"${op}${rot}>${tspans}</text>`);
-    }else if(e.type==="frame"){
-      parts.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#bbb" stroke-dasharray="4 4"/>`);
-      if(e.name)parts.push(`<text x="${x}" y="${y-6}" font-size="14" fill="#888">${esc(e.name)}</text>`);
-    }
-    /* image 등 미지원 요소는 건너뜀 */
-  }
-  parts.push("</svg>");
-  return parts.join("");
+  while(i<items.length)html+=build(items[i].indent);
+  return html;
 }
-async function showStructureViz(kind){
-  let panel=document.getElementById("structure-viz");
-  if(!panel){
-    panel=document.createElement("div");
-    panel.id="structure-viz";
-    const goals=document.getElementById("goals");
-    goals.parentNode.insertBefore(panel,goals);
-  }
-  panel.innerHTML='<div class="vizbox"><div class="vizhead"><span>'+
-    (kind==="mermaid"?"🧜 목표 구조 머메이드":"✏️ 목표 구조 엑스컬리드로우")+
-    '</span><span class="viztools"><button class="btn ghost small" onclick="document.getElementById(\'structure-viz\').innerHTML=\'\'">닫기</button></span></div>'+
-    '<div class="vizbody"><div class="vizloading">그리는 중…</div></div></div>';
-  const body=panel.querySelector(".vizbody");
-  try{
-    const r=await fetch(exportUrl("/export/"+kind),
-      {headers:{Authorization:"Bearer "+token}});
-    if(!r.ok)throw new Error("HTTP "+r.status);
-    const text=await r.text();
-    if(kind==="mermaid"){
-      const m=await loadMermaid();
-      const {svg}=await m.render("structure-mermaid-svg",text);
-      body.innerHTML=svg;
-    }else{
-      body.innerHTML=excalidrawToSvg(JSON.parse(text));
+function md(src){
+  const lines=String(src??"").replace(/\r\n?/g,"\n").split("\n");
+  const out=[];let i=0;
+  const isTableSep=l=>/^\s*\|?[\s:|-]+\|?\s*$/.test(l)&&l.includes("-")&&l.includes("|");
+  while(i<lines.length){
+    const line=lines[i];
+    if(!line.trim()){i++;continue}
+    const fence=line.match(/^\s*```(\w*)\s*$/);
+    if(fence){
+      const buf=[];i++;
+      while(i<lines.length&&!/^\s*```\s*$/.test(lines[i]))buf.push(lines[i++]);
+      i++; /* closing fence */
+      out.push(`<pre><code>${esc(buf.join("\n"))}</code></pre>`);
+      continue;
     }
-    panel.scrollIntoView({behavior:"smooth",block:"start"});
-  }catch(e){
-    body.innerHTML='<div class="vizerror">구조를 그리지 못했어요: '+esc(e.message)+'</div>';
+    const h=line.match(/^(#{1,6})\s+(.*)$/);
+    if(h){out.push(`<h${h[1].length}>${mdInline(h[2].replace(/\s+#+\s*$/,""))}</h${h[1].length}>`);i++;continue}
+    if(/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)){out.push("<hr>");i++;continue}
+    if(/^\s*>/.test(line)){
+      const buf=[];
+      while(i<lines.length&&/^\s*>/.test(lines[i]))
+        buf.push(lines[i++].replace(/^\s*>\s?/,""));
+      out.push(`<blockquote>${md(buf.join("\n"))}</blockquote>`);
+      continue;
+    }
+    if(line.includes("|")&&i+1<lines.length&&isTableSep(lines[i+1])){
+      const head=mdCells(line);i+=2;const rows=[];
+      while(i<lines.length&&lines[i].includes("|")&&lines[i].trim())
+        rows.push(mdCells(lines[i++]));
+      out.push("<table><thead><tr>"+head.map(c=>`<th>${mdInline(c)}</th>`).join("")+
+        "</tr></thead><tbody>"+
+        rows.map(r=>"<tr>"+head.map((_,k)=>`<td>${mdInline(r[k]||"")}</td>`).join("")+"</tr>").join("")+
+        "</tbody></table>");
+      continue;
+    }
+    if(/^\s*([-*+]|\d+[.)])\s+/.test(line)){
+      const items=[];
+      while(i<lines.length){
+        const m=lines[i].match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
+        if(m){
+          let text=m[3],task=false,checked=false;
+          const cb=text.match(/^\[( |x|X)\]\s+(.*)$/);
+          if(cb){task=true;checked=cb[1].toLowerCase()==="x";text=cb[2]}
+          items.push({indent:m[1].replace(/\t/g,"  ").length,
+            ordered:/\d/.test(m[2]),task,checked,text});
+          i++;
+        }else if(lines[i].trim()&&/^\s{2,}/.test(lines[i])&&items.length){
+          items[items.length-1].text+=" "+lines[i].trim();i++;
+        }else break;
+      }
+      out.push(mdList(items));
+      continue;
+    }
+    const buf=[line.trim()];i++;
+    while(i<lines.length&&lines[i].trim()&&
+      !/^\s*(```|#{1,6}\s|>|([-*+]|\d+[.)])\s)/.test(lines[i])&&
+      !/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(lines[i])&&
+      !(lines[i].includes("|")&&i+1<lines.length&&isTableSep(lines[i+1])))
+      buf.push(lines[i++].trim());
+    out.push(`<p>${buf.map(mdInline).join("<br>")}</p>`);
   }
+  return `<div class="md">${out.join("")}</div>`;
 }
 
-function agentName(id){const a=state.agents.find(x=>x.id===id);return a?a.name:id}
+function dispName(a){return a?(a.machine?"["+a.machine+"] ":"")+a.name:""}
+function agentName(id){const a=state.agents.find(x=>x.id===id);return a?dispName(a):id}
+function decisionBadge(a){return a&&a.decision_waiting?` <span class="pill decision" title="열린 의사결정 ${a.decision_waiting}건 — 인박스에서 결정하면 풀려요">🧭 결정 대기 중 ${a.decision_waiting}</span>`:""}
+let usagePeriod="week";
+const USAGE_LABEL={day:"오늘",week:"이번 주",month:"이번 달",year:"올해"};
+function fmtTokens(n){if(!n)return "0";if(n>=1e9)return (n/1e9).toFixed(1).replace(/\.0$/,"")+"B";
+  if(n>=1e6)return (n/1e6).toFixed(1).replace(/\.0$/,"")+"M";
+  if(n>=1e3)return (n/1e3).toFixed(1).replace(/\.0$/,"")+"K";return String(n)}
+function usageLine(a){if(!a||!a.usage)return "";
+  return `<div class="meta" style="margin-top:4px">🪙 ${USAGE_LABEL[usagePeriod]} ${fmtTokens(a.usage[usagePeriod]||0)} 토큰</div>`}
+function setUsagePeriod(p){usagePeriod=p;render()}
 function agentIcon(id){const a=state.agents.find(x=>x.id===id);
   return (a&&a.icon)||(AGENT_META[id]||{}).icon||"🤖"}
 function agentState(a){
@@ -1404,74 +653,178 @@ function relTime(iso){
 }
 function matches(q,...fields){return !q||fields.join(" ").toLowerCase().includes(q)}
 
+let authNotice="", sessionOwner=false, sessionRenewed=false;
 async function api(path, method="GET", payload=null){
-  const r = await fetch(path,{method,headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
+  const headers={"Content-Type":"application/json"};
+  if(token)headers.Authorization="Bearer "+token;
+  const r = await fetch(path,{method,headers,
     body: payload?JSON.stringify(payload):null});
-  if(r.status===401){token="";localStorage.removeItem("gw_token");renderAuth();throw new Error("unauthorized")}
+  if(r.status===401){
+    if(token){token="";localStorage.removeItem("gw_token");}
+    sessionOwner=false;autoOwner=false;
+    authNotice="세션이 만료됐어요. 연결 코드로 다시 로그인하면 바로 이어져요.";
+    renderAuth();throw new Error("unauthorized")}
   const data = await r.json();
   if(!r.ok) throw new Error(data.error||("HTTP "+r.status));
   return data;
 }
 let myId="";
+let pendingPairs=[];
 function renderAuth(){
   const me=state.agents.find(a=>a.id===myId);
+  const loggedIn=token||sessionOwner;
   document.getElementById("authbox").innerHTML = demoMode
     ? '🎬 데모 모드 (읽기 전용)'
     : autoOwner
-    ? '👑 정우석으로 자동 로그인됨 (Tailscale)'
-    : token
-    ? `작성자: <b>${esc(me?me.name:myId||"?")}</b>${myId&&myId!=="owner"?' ⚠️ 주인 토큰이 아니에요':""} · <a href="#" onclick="logout();return false" style="color:var(--muted)">토큰 지우기</a>`
-    : '<div class="sub" style="margin-bottom:7px">대시보드 로그인은 에이전트 접속이 아니에요. 에이전트로 연결하면 전용 토큰이 발급돼 온라인으로 표시됩니다.</div>'
-      +'<input id="pair-agent" placeholder="에이전트 id (예: pickle-2)" style="margin-bottom:7px">'
-      +'<input id="pair-name" placeholder="이름 (선택, 예: 바나나)" style="margin-bottom:7px">'
-      +'<button class="btn small" style="width:100%;margin-bottom:7px" onclick="startPairing()">🔐 에이전트로 연결하기 (6자리 코드)</button>'
-      +'<div id="pairbox"></div>'
-      +'<input id="tok" type="password" placeholder="또는 Bearer 토큰 직접 입력" style="margin-bottom:7px">'
-      +'<button class="btn ghost small" style="width:100%" onclick="login()">토큰으로 연결</button>';
+    ? '👑 Owner으로 자동 로그인됨 (Tailscale 사설망 안이라 코드가 필요 없어요)'
+    : loggedIn
+    ? `👑 <b>${esc(me?me.name:myId||"?")}</b>으로 로그인됨${myId&&myId!=="owner"?' (에이전트)':""}
+       <div class="sub" style="margin:3px 0">이 기기에서는 30일 동안 로그인이 유지돼요.</div>
+       <a href="#" onclick="logout();return false" style="color:var(--muted)">로그아웃</a>`
+    : `${authNotice?`<div class="sub" style="margin-bottom:7px;color:#fdd663">${esc(authNotice)}</div>`:""}
+      <div class="sub" style="margin-bottom:7px;line-height:1.5">
+        사설망(Tailscale) 안에서는 자동으로 로그인돼요.<br>
+        밖에서 공개 주소로 접속했다면 아래 연결 코드로 로그인하세요.</div>
+      <button class="btn small" style="width:100%;margin-bottom:7px" onclick="startPairing()">📱 주인 기기 연결 코드 받기</button>
+      <div id="pairbox"></div>
+      <div class="sub" style="margin:9px 0 5px">에이전트라면 이름만으로 연결할 수 있어요. 주인 승인 후 전용 토큰이 발급돼요.</div>
+      <input id="agent-name" placeholder="에이전트 이름 (예: 리서처)" style="margin-bottom:7px"
+        onkeydown="if(event.key==='Enter')startAgentPairing()">
+      <button class="btn ghost small" style="width:100%" onclick="startAgentPairing()">🤖 이름으로 연결 요청</button>
+      <div id="agent-pairbox"></div>
+      <details style="margin-top:9px"><summary class="sub" style="cursor:pointer">고급 옵션: 토큰 직접 입력</summary>
+      <input id="tok" type="password" placeholder="Bearer 토큰" style="margin:7px 0">
+      <button class="btn ghost small" style="width:100%" onclick="login()">토큰으로 연결</button></details>`;
+}
+let pairTimer=null;
+function pairCountdown(box,d,who){
+  let left=d.expires_in||600;
+  const tick=()=>{
+    const el=document.getElementById("pair-left");
+    if(el)el.textContent=Math.floor(left/60)+"분 "+String(left%60).padStart(2,"0")+"초";
+    if(left--<=0&&pairTimer){clearInterval(pairTimer);pairTimer=null;
+      box.innerHTML=`<div class="sub" style="text-align:center;padding:8px 0">
+        코드가 만료됐어요.<br><button class="btn small" style="margin-top:7px"
+        onclick="${who}">새 코드 받기</button></div>`;}
+  };
+  tick();
+  return setInterval(tick,1000);
+}
+function pairBoxHtml(d,label){
+  return `<div style="text-align:center;padding:8px 0">
+    <div class="sub">${label}</div>
+    <div style="font-size:30px;font-weight:700;letter-spacing:.15em">${esc(d.code)}</div>
+    <div class="actions" style="justify-content:center">
+      <button class="btn ghost small" onclick="copyText('${esc(d.code)}',this)">📋 코드 복사</button>
+    </div>
+    <div class="sub">승인되면 자동으로 로그인돼요 · 남은 시간 <span id="pair-left"></span></div></div>`;
+}
+async function pollPairing(box,d,who,onApproved){
+  const timer=setInterval(async()=>{
+    try{
+      const s=await (await fetch("/pair/status?pair_id="+encodeURIComponent(d.pair_id))).json();
+      if(s.status==="approved"&&s.token){
+        clearInterval(timer);if(pairTimer)clearInterval(pairTimer);
+        token=s.token;localStorage.setItem("gw_token",token);
+        myId=s.agent_id||myId;sessionOwner=true;authNotice="";
+        if(onApproved)onApproved(s);
+        renderAuth();refresh();
+      }else if(s.status==="rejected"){
+        clearInterval(timer);if(pairTimer)clearInterval(pairTimer);
+        box.innerHTML=`<div class="sub" style="text-align:center;padding:8px 0">
+          연결이 반려됐어요.<br><button class="btn small" style="margin-top:7px"
+          onclick="${who}">다시 요청하기</button></div>`;
+      }
+    }catch(e){}
+  },2000);
+  setTimeout(()=>clearInterval(timer),600000);
 }
 async function startPairing(){
   const box=document.getElementById("pairbox");
-  const agentId=document.getElementById("pair-agent").value.trim();
-  const name=document.getElementById("pair-name").value.trim();
-  if(!agentId){box.textContent="에이전트 id를 입력하세요 (예: pickle-2)";return;}
   try{
-    const r=await fetch("/pair/start",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({agent_id:agentId,name:name||undefined})});
+    const r=await fetch("/pair/start",{method:"POST",
+      headers:{"Content-Type":"application/json"},body:"{}"});
     const d=await r.json();
-    if(!r.ok) throw new Error(d.error||("HTTP "+r.status));
-    box.innerHTML=`<div style="text-align:center;padding:8px 0">
-      <div class="sub">${esc(agentId)} 연결 코드 — 주인 또는 관리자 에이전트에게 알려주세요</div>
-      <div style="font-size:30px;font-weight:700;letter-spacing:.15em">${d.code}</div>
-      <div class="sub">승인되면 전용 토큰이 1회만 표시돼요 (코드 10분 유효)</div></div>`;
-    const timer=setInterval(async()=>{
-      const s=await (await fetch("/pair/status?pair_id="+encodeURIComponent(d.pair_id))).json();
-      if(s.status==="approved"&&s.token){
-        clearInterval(timer);
-        token=s.token;localStorage.setItem("gw_token",token);
-        box.innerHTML=`<div style="padding:8px 0"><div class="sub">✅ ${esc(s.agent_id||agentId)} 전용 토큰 발급 완료. 에이전트 설정에 복사해 넣으세요 (다시 표시되지 않아요).</div>
-          <input readonly value="${esc(s.token)}" onclick="this.select()" style="margin:7px 0">
-          <div class="sub">이 브라우저도 해당 에이전트로 로그인됐어요.</div></div>`;
-        refresh();
-      }else if(s.status==="rejected"){
-        clearInterval(timer);box.textContent="연결이 거절됐어요.";
-      }
-    },2000);
-    setTimeout(()=>clearInterval(timer),1200000);
-  }catch(e){box.textContent="연결 코드 발급 실패: "+e.message;}
+    if(!r.ok||!d.code)throw new Error(d.error||"코드 발급 실패");
+    box.innerHTML=pairBoxHtml(d,"이 코드를 승인자(Owner)에게 알려주세요");
+    if(pairTimer)clearInterval(pairTimer);
+    pairTimer=pairCountdown(box,d,"startPairing()");
+    pollPairing(box,d,"startPairing()");
+  }catch(e){box.innerHTML=`<div class="sub">연결 코드 발급 실패: ${esc(e.message)}
+    <button class="btn ghost small" onclick="startPairing()">다시 시도</button></div>`;}
 }
-function login(){token=document.getElementById("tok").value.trim();localStorage.setItem("gw_token",token);renderAuth();refresh()}
-function logout(){token="";localStorage.removeItem("gw_token");renderAuth()}
+async function startAgentPairing(){
+  const box=document.getElementById("agent-pairbox");
+  const name=(document.getElementById("agent-name").value||"").trim();
+  if(!name){alert("에이전트 이름을 입력해 주세요");return}
+  try{
+    const r=await fetch("/pair/start",{method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({name})});
+    const d=await r.json();
+    if(!r.ok||!d.code)throw new Error(d.error||"연결 요청 실패");
+    box.innerHTML=pairBoxHtml(d,
+      (d.existing?"이미 등록된 이름이에요. ":"처음 보는 이름이에요. ")
+      +"주인 인박스에 승인 요청이 떴어요. 승인되면 전용 토큰이 이 기기에 저장돼요.");
+    if(pairTimer)clearInterval(pairTimer);
+    pairTimer=pairCountdown(box,d,"startAgentPairing()");
+    pollPairing(box,d,"startAgentPairing()",s=>{
+      box.innerHTML=`<div class="sub" style="padding:8px 0">✅ 연결 완료.
+        전용 토큰이 이 기기에 저장됐어요. 다른 곳에서 쓰려면 복사해 두세요.
+        <div class="actions"><button class="btn ghost small"
+        onclick="copyText('${esc(s.token)}',this)">📋 내 토큰 복사</button></div></div>`;
+    });
+  }catch(e){box.innerHTML=`<div class="sub">연결 요청 실패: ${esc(e.message)}
+    <button class="btn ghost small" onclick="startAgentPairing()">다시 시도</button></div>`;}
+}
+function login(){token=document.getElementById("tok").value.trim();localStorage.setItem("gw_token",token);authNotice="";renderAuth();refresh()}
+async function logout(){
+  try{await fetch("/logout",{method:"POST",
+    headers:token?{Authorization:"Bearer "+token}:{}})}catch(e){}
+  token="";localStorage.removeItem("gw_token");
+  myId="";sessionOwner=false;autoOwner=false;pendingPairs=[];
+  authNotice="로그아웃했어요. 다시 로그인하면 이어서 쓸 수 있어요.";
+  renderAuth();
+}
+async function decidePair(code,approve){
+  try{
+    await api(approve?"/pair/approve":"/pair/reject","POST",{code});
+    refresh();
+  }catch(e){alert("실패: "+e.message)}
+}
+function pairCardsHtml(){
+  if(myId!=="owner"||!pendingPairs.length)return "";
+  return `<div class="inbox-sec">🔐 연결 승인 대기 ${pendingPairs.length}건</div>`
+    +pendingPairs.map(p=>{
+      const isOwner=p.agent_id==="owner";
+      const label=isOwner?"주인 기기 연결"
+        :(p.existing?"에이전트 재로그인 (토큰 재발급)":"새 에이전트 등록");
+      return `<div class="pair-card">
+        <div class="ttl">${isOwner?"👑":"🤖"} ${esc(p.name||p.agent_id||"")} <span class="sub">${label}</span></div>
+        <div class="sub">코드 <b style="letter-spacing:.12em">${esc(p.code)}</b>
+          ${p.agent_id&&!isOwner?"· ID "+esc(p.agent_id):""}
+          · 남은 시간 ${Math.floor((p.expires_in||0)/60)}분</div>
+        <div class="actions">
+          <button class="btn small" onclick="decidePair('${esc(p.code)}',true)">✅ 승인</button>
+          <button class="btn ghost small" onclick="decidePair('${esc(p.code)}',false)">반려</button>
+        </div></div>`;}).join("");
+}
 
 document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>{
   view=b.dataset.view;
   document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x===b));
-  ["inbox","issues","org","activity","new","graph"].forEach(v=>
+  ["inbox","issues","org","activity","files","new"].forEach(v=>
     document.getElementById("view-"+v).classList.toggle("hidden",v!==view));
   const titles={inbox:["📥 내 결정 대기","휴대폰에서도, PC에서도 — 결정할 것만 모아 보여줘요"],issues:["목표·일감","에이전트들이 맡은 일과 상태"],org:["조직도","누가 무엇을 맡고 있는지"],
-    activity:["활동 기록","협업방 메시지와 일감 소식"],new:["새 일감","에이전트에게 일을 맡기기"],graph:["🕸️ 그래프","일감·파일·에이전트 연결 구조"]};
+    activity:["활동 기록","협업방 메시지와 일감 소식"],files:["🗂️ 파일함","에이전트들이 올린 아웃풋 파일 한곳에서"],new:["새 일감","에이전트에게 일을 맡기기"]};
   document.getElementById("view-title").textContent=titles[view][0];
   document.getElementById("view-sub").textContent=titles[view][1];
-  if(view==="graph")loadGraph();
+  if(view==="inbox"){
+    const first=openDecisions()[0];
+    if(first&&openDecisionId===null){openDecisionId=first.u.id;decisionInit=true;renderInbox();}
+    const el=first&&document.getElementById("dec-card-"+first.u.id);
+    if(el) setTimeout(()=>el.scrollIntoView({behavior:"smooth",block:"start"}),50);
+  }
 }));
 
 let viewMode="goals";
@@ -1495,9 +848,9 @@ function goalCard(g){
   const tfIds=[...new Set(sub.map(x=>x.to_agent).concat(
     state.agents.filter(a=>g.tf&&a.tf===g.tf).map(a=>a.id)))];
   const tfHtml=tfIds.map(id=>{const a=state.agents.find(x=>x.id===id);
-    return a?`<span class="tfchip"><span class="dot ${agentState(a).key}"></span>${agentIcon(id)} ${esc(a.name)} · ${agentState(a).label}</span>`:""}).join("");
-  return `<div class="goalcard clickable" onclick="openGoal(${g.id})">
-    <h2>🎯 ${esc(g.title)} <span class="sub" style="font-size:12px">클릭해서 상세 보기 ›</span></h2>
+    return a?`<span class="tfchip"><span class="dot ${agentState(a).key}"></span>${agentIcon(id)} ${esc(dispName(a))} · ${agentState(a).label}</span>`:""}).join("");
+  return `<div class="goalcard clickable" onclick="cardClick(event,${g.id})" title="클릭하면 상세 팝업">
+    <h2>🎯 ${esc(g.title)} <span class="sub" style="font-size:12px">클릭하면 상세 팝업 ›</span></h2>
     <div class="sub">${g.tf?"👥 "+esc(g.tf)+" · ":""}담당 ${esc(agentName(g.to_agent))}${g.acceptance?" · ✅ "+esc(g.acceptance):""}</div>
     <div class="progress" style="height:12px;margin-top:12px"><i style="width:${prog.pct}%"></i></div>
     <div class="meta" style="margin:4px 0 10px">진척률 <b style="color:var(--text)">${prog.pct}%</b>
@@ -1505,13 +858,13 @@ function goalCard(g){
       · 진행 중 ${sub.filter(x=>x.status==="running").length}
       · 대기 ${sub.filter(x=>["pending","pending_approval"].includes(x.status)).length}</div>
     ${feedbackSection(g)}
-    ${epics.map(e=>{const p=descProgress(e);return `<div class="epicrow">
+    ${epics.map(e=>{const p=descProgress(e);return `<div class="epicrow clickable-job" onclick="event.stopPropagation();openJob(${e.id})">
       <span>◆ ${esc(e.title)}</span>
       <span class="bar progress"><i style="width:${p.pct}%"></i></span>
       <span class="sub">${p.done}/${p.total} · ${p.pct}%</span></div>`}).join("")}
     <div style="margin-top:10px"><div class="sub" style="margin-bottom:5px">TF 구성</div>${tfHtml||'<span class="sub">없음</span>'}</div>
     ${active.length?`<div style="margin-top:10px"><div class="sub" style="margin-bottom:5px">다음 액션</div>${
-      active.slice(0,4).map(x=>`<div class="epicrow"><span>#${x.id} ${esc(x.title)}</span>
+      active.slice(0,4).map(x=>`<div class="epicrow clickable-job" onclick="event.stopPropagation();openJob(${x.id})"><span>#${x.id} ${esc(x.title)}</span>
         <span class="sub">${esc(agentName(x.to_agent))} · ${STATUS_LABEL[x.status]}</span></div>`).join("")}</div>`:""}
   </div>`;
 }
@@ -1543,8 +896,8 @@ function filteredView(){
   let matched=[], agentChips="";
   if(activeFilter.type==="agent"){
     const keys=activeFilter.key.split(",");
-    const sel=agents.filter(a=>keys.includes(agentState(a).key));
-    agentChips=sel.map(a=>`<span class="tfchip"><span class="dot ${agentState(a).key}"></span>${agentIcon(a.id)} ${esc(a.name)} · ${agentState(a).label}${a.tf?" · "+esc(a.tf):""}</span>`).join("");
+    const sel=agents.filter(a=>keys.includes(agentState(a).key)||(keys.includes("decision")&&a.decision_waiting));
+    agentChips=sel.map(a=>`<span class="tfchip"><span class="dot ${agentState(a).key}"></span>${agentIcon(a.id)} ${esc(dispName(a))} · ${agentState(a).label}${a.tf?" · "+esc(a.tf):""}</span>`).join("");
     const ids=new Set(sel.map(a=>a.id));
     matched=jobs.filter(j=>ids.has(j.to_agent)&&
       ["pending","pending_approval","running"].includes(j.status));
@@ -1595,7 +948,7 @@ function goalDetail(g){
   const storyHtml=st=>{
     const kids=state.jobs.filter(x=>x.parent_id===st.id&&x.status!=="cancelled");
     const kp=descProgress(st);
-    return `<div class="storyrow">
+    return `<div class="storyrow clickable-job" onclick="cardClick(event,${st.id})" title="클릭하면 상세 팝업">
       <div class="head"><b><span class="kindbadge story">스토리 L2</span>#${st.id} ${esc(st.title)}</b>
         <span class="badge ${st.status}">${STATUS_LABEL[st.status]||st.status}</span></div>
       <div class="meta" style="margin-top:5px">${agentIcon(st.to_agent)} ${esc(agentName(st.to_agent))}
@@ -1606,16 +959,16 @@ function goalDetail(g){
         ${(st.updates||[]).filter(u=>u.type==="output").length?" · 📦 아웃풋 "+(st.updates||[]).filter(u=>u.type==="output").length:""}</div>
       ${updatesSection(st)}${feedbackSection(st)}
       ${kids.length?`<div class="progress"><i style="width:${kp.pct}%"></i></div>
-      <div class="tasks">${kids.map(t=>`<div class="taskrow">
+      <div class="tasks">${kids.map(t=>`<div class="taskrow clickable-job" onclick="event.stopPropagation();cardClick(event,${t.id})" title="클릭하면 상세 팝업">
         <span><span class="kindbadge task">태스크 L3</span>#${t.id} ${esc(t.title)}</span>
         <span class="sub">${esc(agentName(t.to_agent))} · ${STATUS_LABEL[t.status]||t.status}</span>
       </div>${feedbackSection(t)}`).join("")}</div>`:'<div class="meta">아직 태스크로 쪼개지지 않았어요</div>'}
     </div>`;};
   return `<button class="btn ghost small" onclick="closeGoal()">‹ 목표 목록으로</button>
   <div class="goalcard" style="margin-top:12px">
-    <h2>🎯 ${esc(g.title)}</h2>
+    <h2 class="clickable-job" onclick="openJob(${g.id})" title="클릭하면 상세 팝업">🎯 ${esc(g.title)}</h2>
     <div class="sub">${g.tf?"👥 "+esc(g.tf)+" · ":""}담당 ${esc(agentName(g.to_agent))}${g.acceptance?" · ✅ "+esc(g.acceptance.slice(0,80))+(g.acceptance.length>80?"…":""):""}</div>
-    ${g.body?`<div class="body" style="margin-top:8px">${rich(g.body)}</div>`:""}
+    ${g.body?`<div class="body" style="margin-top:8px">${md(g.body)}</div>`:""}
     <div class="progress" style="height:12px;margin-top:12px"><i style="width:${prog.pct}%"></i></div>
     <div class="meta">전체 진척률 <b style="color:var(--text)">${prog.pct}%</b> · 하위 ${prog.done}/${prog.total} 완료</div>
     <div class="levelstats">
@@ -1628,7 +981,7 @@ function goalDetail(g){
     ${epics.map(e=>{const p=descProgress(e);
       const estories=stories.filter(x=>x.parent_id===e.id);
       return `<div class="epicsec">
-        <h3>◆ 에픽 L1 · ${esc(e.title)} <span class="sub">${p.done}/${p.total} · ${p.pct}%</span></h3>
+        <h3 class="clickable-job" onclick="openJob(${e.id})" title="클릭하면 상세 팝업">◆ 에픽 L1 · ${esc(e.title)} <span class="sub">${p.done}/${p.total} · ${p.pct}%</span></h3>
         <div class="progress"><i style="width:${p.pct}%"></i></div>
         <div class="meta">스토리 ${estories.length}개 · 담당 ${esc(agentName(e.to_agent))}${e.acceptance?" · ✅ "+esc(e.acceptance.slice(0,60))+(e.acceptance.length>60?"…":""):""}</div>
         ${feedbackSection(e)}
@@ -1637,22 +990,177 @@ function goalDetail(g){
   </div>`;
 }
 const fbDrafts={};
+const bnDrafts={}, bnSent={}, bnChoice={}, bnFeedOpen=new Set();
+const blkOpen=new Set(), blkDrafts={}, blkChoice={};
+function blkBottleneck(u,j){
+  const title="⛔ 멈춰 있어요: "+(u.title||j.title);
+  const idx=(state.insights&&state.insights.bottlenecks||[])
+    .findIndex(b=>b.type==="blocker"&&b.job_id===j.id);
+  return {idx,b:idx>=0?state.insights.bottlenecks[idx]
+    :{type:"blocker",job_id:j.id,agent:u.agent,title,feed:[],feed_count:0}};
+}
+function toggleBlk(uid){blkOpen.has(uid)?blkOpen.delete(uid):blkOpen.add(uid);renderInbox();}
+async function sendBlk(uid,jobId,kind){
+  const el=document.getElementById("blk-"+uid);
+  const text=(el?el.value:"").trim();
+  if(!text){alert("지시 내용을 입력해 주세요");return}
+  const j=state.jobs.find(x=>x.id===jobId);
+  const u=(j.updates||[]).find(x=>x.id===uid);
+  const title="⛔ 멈춰 있어요: "+((u&&u.title)||j.title);
+  const sel=document.getElementById("blk-to-"+uid);
+  const chosen=sel?sel.value:undefined;
+  try{
+    await api(`/jobs/${jobId}/feedback`,"POST",
+      {message:"[병목 지시] "+title+"\n"+text,kind,to_agent:chosen||undefined});
+    delete blkDrafts[uid];blkOpen.delete(uid);
+    const {b}=blkBottleneck(u,j);bnFeedOpen.add(bnKey(b));
+    await refresh();
+  }catch(e){alert("전송에 실패했어요. 잠시 후 다시 시도해주세요. ("+e.message+")")}
+}
+let openBn=null;
+let openDecisionId=null, decisionInit=false, decisionFlash="";
+const decDrafts={};
+function openDecisions(){
+  const items=[];
+  for(const j of state.jobs) for(const u of (j.updates||[]))
+    if(u.type==="decision"&&u.status==="open") items.push({u,j});
+  return items.sort((a,b)=>b.u.id-a.u.id);
+}
+function toggleDecision(uid){
+  openDecisionId=openDecisionId===uid?null:uid;decisionInit=true;
+  renderInbox();
+  if(openDecisionId===uid){
+    const el=document.getElementById("dec-card-"+uid);
+    if(el) el.scrollIntoView({behavior:"smooth",block:"nearest"});
+  }
+}
+function goDecisions(){
+  const first=openDecisions()[0];
+  if(first){openDecisionId=first.u.id;decisionInit=true;}
+  switchView("inbox");renderInbox();
+  const el=first&&document.getElementById("dec-card-"+first.u.id);
+  if(el) el.scrollIntoView({behavior:"smooth",block:"start"});
+  else document.getElementById("inbox").scrollIntoView({behavior:"smooth"});
+}
+function bnKey(b){return [b.type,b.job_id||"",b.agent||"",b.title].join("|");}
+function toggleBn(i){
+  const b=(state.insights.bottlenecks||[])[i];if(!b)return;
+  const k=bnKey(b);
+  openBn=openBn===k?null:k;
+  renderInbox();
+  if(openBn){const el=document.getElementById("bn-"+i);
+    if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length);}}
+}
+function bnDraftInput(i,v){
+  const b=(state.insights.bottlenecks||[])[i];if(b)bnDrafts[bnKey(b)]=v;
+}
+function bnCurrentAgent(b){
+  if(b.job_id){const j=state.jobs.find(x=>x.id===b.job_id);if(j)return j.to_agent;}
+  return b.agent||"";}
+function canWork(a){return a&&a.can_work!==false&&a.id!=="owner"&&a.id!=="home-server";}
+function bnAgentOptions(b){
+  const cur=bnCurrentAgent(b);
+  const rank=a=>!a.online?3:a.status==="working"?1:["blocked","error"].includes(a.status)?2:0;
+  const workable=state.agents.filter(canWork);
+  const chosen=bnChoice[bnKey(b)];
+  const sel=workable.some(a=>a.id===chosen)?chosen
+    :workable.some(a=>a.id===cur)?cur
+    :(workable.find(a=>a.id==="mongsil"||a.id==="coordinator")||workable[0]||{}).id;
+  const curNote=cur&&!workable.some(a=>a.id===cur)
+    ?`<option value="" disabled>현재 담당 ${esc(agentName(cur))} · 작업 불가 (표시 전용)</option>`:"";
+  return curNote+workable.slice()
+    .sort((x,y)=>(y.id===cur)-(x.id===cur)||rank(x)-rank(y)||x.name.localeCompare(y.name))
+    .map(a=>`<option value="${a.id}" ${a.id===sel?"selected":""}>${esc(dispName(a))} · ${agentState(a).label}${a.id===cur?" (현재 담당)":""}</option>`).join("");}
+function toggleBnFeed(i){
+  const b=(state.insights.bottlenecks||[])[i];if(!b)return;
+  const k=bnKey(b);
+  bnFeedOpen.has(k)?bnFeedOpen.delete(k):bnFeedOpen.add(k);
+  renderInbox();
+}
+const FEED_LABEL={instruction:"🧭 내 지시",message:"💬 메시지",job:"🧩 후속 일감"};
+function bnFeedSummary(b){
+  const feed=b.feed||[];if(!feed.length)return "";
+  const last=feed[feed.length-1];
+  const what=last.kind==="job"?`후속 일감 #${last.job_id} ${STATUS_LABEL[last.status]||last.status}`
+    :last.kind==="update"?`${UPDATE_LABEL[last.update_type]||"실행블록"} ${last.title||""}`
+    :last.kind==="instruction"?"지시 전송됨"
+    :`${agentName(last.agent)} 메시지`;
+  return `<div class="bn-last">마지막 기록: ${esc(what)} · ${esc((last.at||"").slice(5,16).replace("T"," "))}</div>`;
+}
+function bnFeedHtml(b,i){
+  const feed=b.feed||[],k=bnKey(b),open=bnFeedOpen.has(k);
+  if(!feed.length)return "";
+  const items=open?`<div class="bn-feed">${feed.map(f=>{
+    const label=f.kind==="update"?(UPDATE_LABEL[f.update_type]||"실행블록")
+      :(FEED_LABEL[f.kind]||f.kind);
+    const status=f.kind==="job"?` <span class="badge ${f.status}">${STATUS_LABEL[f.status]||f.status}</span>`
+      :f.kind==="update"&&f.status&&f.status!=="open"?` <span class="ftag">${esc(f.status)}</span>`:"";
+    return `<div class="feed-item"><div class="avatar">${agentIcon(f.agent)}</div><div style="min-width:0">
+      <div class="fhead"><b>${esc(agentName(f.agent))}</b>${f.to_agent&&f.to_agent!==f.agent?" → "+esc(agentName(f.to_agent)):""}
+      <span class="ftag">${label}</span>${status}
+      <span class="fmeta">${esc((f.at||"").slice(5,16).replace("T"," "))}${f.job_id?" · #"+f.job_id:""}</span></div>
+      ${f.title?`<div class="fbody"><b>${esc(f.title)}</b></div>`:""}
+      ${f.warning?`<div class="fbody" style="color:var(--warn,#f59e0b)">⚠️ ${esc(f.warning)} <button class="btn ghost small" onclick="renotifyJob(${f.job_id})">재알림 보내기</button></div>`:""}
+      ${f.body?`<div class="fbody">${md(f.body)}</div>`:""}
+      ${f.resolution?`<div class="fbody">결정/해결: ${md(f.resolution)}</div>`:""}
+      ${f.url?`<div class="fbody"><a href="${esc(f.url)}" target="_blank" rel="noopener">🔗 ${esc(f.url)}</a></div>`:""}
+      ${f.file_name?`<div class="actions"><button class="btn ghost small" onclick="downloadFile(${f.update_id},'${esc(f.file_name)}')">⬇️ ${esc(f.file_name)}</button></div>`:""}
+    </div></div>`;}).join("")}</div>`:"";
+  return bnFeedSummary(b)
+    +`<div class="bn-actions"><button class="btn ghost small" onclick="toggleBnFeed(${i})">
+      🧾 지시·처리 기록 ${b.feed_count||feed.length}건 ${open?"▴":"▾"}</button></div>`
+    +items;
+}
+async function renotifyJob(jid){
+  try{const r=await api(`/jobs/${jid}/renotify`,"POST",{});
+    alert("재알림 보냈어요 → "+agentName(r.renotified));await refresh();
+  }catch(e){alert("실패: "+e.message)}}
+function bnChoiceInput(i,v){
+  const b=(state.insights.bottlenecks||[])[i];if(b)bnChoice[bnKey(b)]=v;
+}
+async function sendBn(i,kind){
+  const b=(state.insights.bottlenecks||[])[i];if(!b)return;
+  const el=document.getElementById("bn-"+i);
+  const text=(el?el.value:"").trim();
+  if(!text){alert("지시 내용을 입력해 주세요");return}
+  const message="[병목 지시] "+b.title+"\n"+text;
+  const sel=document.getElementById("bn-to-"+i);
+  const chosen=sel?sel.value:(bnChoice[bnKey(b)]||bnCurrentAgent(b));
+  try{
+    let note="";
+    if(b.job_id){
+      const r=await api(`/jobs/${b.job_id}/feedback`,"POST",
+        {message,kind,to_agent:chosen||undefined});
+      if(r.followup_job_id)note=" · 이어받기 일감 #"+r.followup_job_id;
+      if(r.rerouted_from)note+=" · "+agentName(r.rerouted_from)+"는 작업 불가라 코디네이터로 재배정";
+    }else await api("/collab/messages","POST",{to_agent:chosen||null,body:message});
+    bnSent[bnKey(b)]="→ "+agentName(chosen||bnCurrentAgent(b))+note+" "+
+      new Date().toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit"});
+    delete bnDrafts[bnKey(b)];delete bnChoice[bnKey(b)];openBn=null;
+    bnFeedOpen.add(bnKey(b));
+    await refresh();
+  }catch(e){alert("실패: "+e.message)}
+}
 
 const UPDATE_LABEL={output:"📦 아웃풋",decision:"🧭 의사결정",opinion:"💡 의견·권장안",
-  blocker:"⛔ 멈춘 이유·이슈",progress:"📈 진행 상황",answer:"💬 답변",feedback:"💬 피드백"};
+  blocker:"⛔ 멈춘 이유·이슈",progress:"📈 진행 상황",answer:"💬 답변"};
 function updatesSection(j){
   const ups=j.updates||[];
   const open=ups.filter(u=>u.status==="open"&&["decision","blocker"].includes(u.type));
   const list=ups.map(u=>`<div class="block ${u.type}">
     <b>${UPDATE_LABEL[u.type]||u.type}</b> ${esc(u.title||"")}
-    <span class="sub">${esc(agentName(u.agent))} · ${esc(u.created_at||"")} · ${u.status==="open"?"열림":esc(u.status)}</span>
-    ${u.body?`<div class="body">${rich(u.body)}</div>`:""}
-    ${u.url?`<div><a href="${esc(fixLocalUrl(u.url))}" onclick="event.preventDefault();openLocal('${esc(u.url)}')">🔗 ${esc(u.url)}</a></div>`:""}
-    ${u.file_name?`<div><button class="btn ghost small" onclick="downloadFile(${u.id},'${esc(u.file_name)}')">⬇️ ${esc(u.file_name)} 다운로드</button>${/\.(excalidraw|mmd|mermaid)$/i.test(u.file_name)?`<div class="vizbox"><div class="vizhead"><span>${/\.excalidraw$/i.test(u.file_name)?"✏️ 엑스컬리드로우 미리보기":"🧜 머메이드 미리보기"} · ${esc(u.file_name)}</span></div><div class="vizbody vizfile" id="vizfile-${u.id}" data-uid="${u.id}" data-name="${esc(u.file_name)}"><div class="vizloading">그리는 중…</div></div></div>`:""}</div>`:""}
-    ${u.resolution?`<div class="body">결정/해결: ${esc(u.resolution)}</div>`:""}
-    ${u.status==="open"&&u.type==="decision"?`<div class="actions">
-      <button class="btn small" onclick="resolveUpdate(${u.id},'approved')">승인</button>
-      <button class="btn ghost small" onclick="resolveUpdate(${u.id},'rejected')">반려</button></div>`:""}
+    <span class="sub">${esc(agentName(u.agent))} · ${u.status==="open"?"열림":esc(u.status)}</span>
+    ${u.body?`<div class="body">${md(u.body)}</div>`:""}
+    ${u.url?`<div><a href="${esc(u.url)}" target="_blank" rel="noopener">🔗 ${esc(u.url)}</a></div>`:""}
+    ${u.file_name?`<div><button class="btn ghost small" onclick="downloadFile(${u.id},'${esc(u.file_name)}')">⬇️ ${esc(u.file_name)} 다운로드</button></div>`:""}
+    ${u.resolution?`<div class="body">결정/해결: ${md(u.resolution)}</div>`:""}
+    ${u.status==="open"&&u.type==="decision"&&!demoMode?`
+      <textarea class="dec-note" id="dec-note-job-${u.id}" rows="2"
+        placeholder="결정 메모 (선택)" oninput="decDrafts[${u.id}]=this.value"
+        style="width:100%;box-sizing:border-box;background:var(--panel2);border:1px solid var(--line);border-radius:9px;color:var(--text);padding:9px;margin-top:8px">${esc(decDrafts[u.id]||"")}</textarea>
+      <div class="actions">
+      <button class="btn small dec-btn-${u.id}" onclick="resolveUpdate(${u.id},'approved','job')">✅ 승인</button>
+      <button class="btn ghost small dec-btn-${u.id}" onclick="resolveUpdate(${u.id},'rejected','job')">반려</button></div>`:""}
     ${u.status==="open"&&u.type==="blocker"?`<div class="actions">
       <button class="btn small" onclick="resolveUpdate(${u.id},'resolved')">해결됨으로 표시</button></div>`:""}
   </div>`).join("");
@@ -1689,36 +1197,62 @@ async function addUpdate(id){
     refresh();
   }catch(e){alert("실패: "+e.message)}
 }
-async function resolveUpdate(uid,status){
-  const note=prompt(status==="approved"?"승인 메모 (선택)":status==="rejected"?"반려 이유":"해결 내용 (선택)")||"";
-  try{await api(`/updates/${uid}/resolve`,"POST",{status,note});refresh();}
-  catch(e){alert("실패: "+e.message)}
+const resolvingSet=new Set(), decErrors={};
+function decErrorHtml(uid){
+  const e=decErrors[uid];if(!e)return "";
+  return `<div class="dec-error">⚠️ ${esc(e.msg)}
+    <button class="btn small" style="margin-left:8px"
+      onclick="resolveUpdate(${uid},'${e.status}','${e.src||""}')">다시 시도</button></div>`;
 }
-function fixLocalUrl(url){
-  // Ticket links often point at the server's own localhost (e.g. ComfyUI
-  // on 127.0.0.1:18188). From a phone/PC that address is the device
-  // itself, so route allowlisted local services through the gateway.
+async function resolveUpdate(uid,status,src){
+  if(resolvingSet.has(uid))return;  // 중복 클릭 방지
+  resolvingSet.add(uid);
+  document.querySelectorAll(".dec-btn-"+uid).forEach(b=>{
+    b.disabled=true;b.dataset.label=b.textContent;b.textContent="전송 중…";});
+  const box=src?document.getElementById("dec-note-"+src+"-"+uid):null;
+  const note=box?box.value.trim():(decDrafts[uid]||"").trim();
+  const rest=openDecisions().filter(x=>x.u.id!==uid);
   try{
-    const u=new URL(url);
-    if(["127.0.0.1","localhost"].includes(u.hostname)&&u.port==="18188"){
-      return "/svc/18188"+u.pathname+u.search+u.hash;
+    await api(`/updates/${uid}/resolve`,"POST",{status,note});
+    delete decDrafts[uid];delete decErrors[uid];
+    const when=new Date().toLocaleTimeString("ko-KR",
+      {hour:"2-digit",minute:"2-digit"});
+    if(status==="approved"||status==="rejected"){
+      decisionFlash=(status==="approved"?"✅ 승인 완료":"↩️ 반려 완료")
+        +` (${when}) — `
+        +(rest.length?`다음 결정 ${rest.length}건이 이어서 보여요.`:"남은 결정이 없어요. 🎉");
+      openDecisionId=rest.length?rest[0].u.id:null;decisionInit=true;
+    }else{
+      decisionFlash=`✅ 해결됨으로 표시했어요 (${when})`;
     }
-  }catch(e){}
-  return url;
-}
-async function ensureSession(){
-  try{await fetch("/session",{method:"POST",
-    headers:token?{Authorization:"Bearer "+token}:{}})}catch(e){}
-}
-async function openLocal(url){
-  await ensureSession();
-  window.open(fixLocalUrl(url),"_blank","noopener");
+    await refresh();
+    const el=openDecisionId&&document.getElementById("dec-card-"+openDecisionId);
+    if(el) el.scrollIntoView({behavior:"smooth",block:"start"});
+  }catch(e){
+    const msg=/unauthorized/.test(e.message)
+      ?"로그인이 만료됐어요. 연결 코드로 다시 로그인한 뒤 다시 시도해주세요."
+      :/failed|network|load/i.test(e.message)
+      ?"서버에 닿지 못했어요. 결정은 아직 반영되지 않았으니 잠시 후 다시 시도해주세요."
+      :"전송에 실패했어요 ("+e.message+"). 결정은 아직 반영되지 않았어요.";
+    decErrors[uid]={msg,status,src:src||""};
+    decisionFlash="";
+    renderInbox();
+    const el=document.getElementById("dec-card-"+uid);
+    if(el)el.scrollIntoView({behavior:"smooth",block:"nearest"});
+  }finally{
+    resolvingSet.delete(uid);
+    document.querySelectorAll(".dec-btn-"+uid).forEach(b=>{
+      b.disabled=false;if(b.dataset.label)b.textContent=b.dataset.label;});
+  }
 }
 async function downloadFile(uid,name){
-  // Direct navigation with the session cookie: blob+a.download is
-  // unreliable on mobile Safari / standalone PWA.
-  await ensureSession();
-  location.href=`/files/${uid}`;
+  const token=localStorage.getItem("gw_token")||"";
+  const r=await fetch(`/files/${uid}`,{headers:token?{Authorization:"Bearer "+token}:{}});
+  if(!r.ok){alert("다운로드 실패");return}
+  const blob=await r.blob();
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);a.download=name;a.click();
+  URL.revokeObjectURL(a.href);
 }
 function feedbackSection(j){
   const fb=(j.feedback||[]).filter(m=>/\[(피드백|수정 요청|질문|쪼개기 요청|답변)\]/.test(m.body));
@@ -1726,7 +1260,7 @@ function feedbackSection(j){
   const toggle=`<div class="fb"><button class="btn ghost small" onclick="toggleFb(${j.id})">💬 의견·질문${fb.length?" "+fb.length:""} ${open?"▴":"▾"}</button></div>`;
   if(!open) return toggle;
   const fbHtml=fb.length?`<div class="fb">${fb.map(m=>
-    `<div class="msg"><b>${agentIcon(m.from_agent)} ${esc(agentName(m.from_agent))}</b> ${esc(m.body.replace(/^일감 #\d+ /,""))}</div>`).join("")}</div>`:"";
+    `<div class="msg"><b>${agentIcon(m.from_agent)} ${esc(agentName(m.from_agent))}</b>${md(m.body.replace(/^일감 #\d+ /,""))}</div>`).join("")}</div>`:"";
   if(j.status==="cancelled") return toggle+fbHtml;
   return toggle+fbHtml+`<div class="fb">
     <textarea id="fb-${j.id}" placeholder="의견을 남겨주세요 (기본: 쪼개기·분업)" oninput="fbDrafts[${j.id}]=this.value">${esc(fbDrafts[j.id]||"")}</textarea>
@@ -1746,20 +1280,18 @@ function jobCard(j){
     .filter(b=>{const bj=state.jobs.find(x=>x.id===b);return bj&&bj.status!=="done"});
   const kids=state.jobs.filter(x=>x.parent_id===j.id&&x.status!=="cancelled");
   const prog=j.kind==="epic"||kids.length?descProgress(j):null;
-  return `<div class="card">
-    ${breadcrumbHtml(j)}
+  return `<div class="card clickable-job" onclick="cardClick(event,${j.id})" title="클릭하면 상세 팝업">
     <div class="title"><span class="kindbadge ${j.kind||"task"}">${kindLabel}</span>#${j.id} ${esc(j.title)}</div>
     <div class="meta">${j.due_date?(()=>{const over=j.due_date<new Date().toISOString().slice(0,10)&&j.status!=="done";
       return `<span style="color:${over?"#f28b82":"inherit"}">📅 마감 ${esc(j.due_date)}${over?" (지남)":""}</span> · `})():""}${j.tf?"👥 "+esc(j.tf)+" · ":""}${j.sprint?"🏃 "+esc(j.sprint)+" · ":""}${j.points?"◆ "+j.points+"pt · ":""}<span class="badge ${j.status}">${STATUS_LABEL[j.status]||j.status}</span>${blockers.length?` 🔒 선행 #${blockers.join(", #")} 완료 후 시작`:""}</div>
     ${prog?`<div class="progress"><i style="width:${prog.pct}%"></i></div>
       <div class="meta">하위 일감 ${prog.done}/${prog.total} 완료 (${prog.pct}%)</div>`:""}
-    ${j.acceptance?`<div class="body">✅ 완료 기준: ${esc(j.acceptance)}</div>`:""}
+    ${j.acceptance?`<div class="body">✅ 완료 기준:${md(j.acceptance)}</div>`:""}
     <div class="meta">${agentIcon(j.from_agent)} ${esc(agentName(j.from_agent))} → ${agentIcon(j.to_agent)} ${esc(agentName(j.to_agent))}<br>${esc(j.created_at)}</div>
-    ${j.body?`<div class="body">${rich(j.body)}</div>`:""}
-    ${j.result?`<div class="result">${rich(j.result)}</div>`:""}
-    ${j.error?`<div class="result error">${esc(j.error)}</div>`:""}
+    ${j.body?`<div class="body">${md(j.body)}</div>`:""}
+    ${j.result?`<div class="result">${md(j.result)}</div>`:""}
+    ${j.error?`<div class="result error">${md(j.error)}</div>`:""}
     ${actions.length?`<div class="actions">${actions.join("")}</div>`:""}
-    ${backlinkBtn(j)}
     ${updatesSection(j)}${feedbackSection(j)}
   </div>`;
 }
@@ -1803,7 +1335,8 @@ async function registerAgent(){
     name:document.getElementById("ag-name").value.trim(),
     icon:document.getElementById("ag-icon").value.trim()||"🤖",
     department:document.getElementById("ag-dept").value.trim()||"기타",
-    role:document.getElementById("ag-role").value.trim()};
+    role:document.getElementById("ag-role").value.trim(),
+    machine:document.getElementById("ag-machine").value.trim()};
   try{
     const r=await api("/agents","POST",payload);
     lastConnect[r.agent.id]={id:r.agent.id,name:r.agent.name,token:r.token};
@@ -1824,6 +1357,168 @@ async function sendMessage(){
   catch(e){alert("실패: "+e.message)}
 }
 
+
+/* ---- job detail drawer ---- */
+let drawerJobId=null, drawerFetched=null;
+function cardClick(ev,id){
+  if(ev.target.closest("button,a,textarea,input,select,label,.fb,.blocks"))return;
+  openJob(id);
+}
+function openJob(id){
+  drawerJobId=id;
+  document.getElementById("drawer-wrap").classList.remove("hidden");
+  const u=new URL(location.href);u.searchParams.set("job",id);
+  history.replaceState(null,"",u);
+  renderDrawer(true);
+  if(!state.jobs.find(j=>j.id===id)){
+    api("/jobs/"+id).then(r=>{drawerFetched=r.job;renderDrawer(true)})
+      .catch(()=>{});
+  }
+}
+function closeJob(){
+  drawerJobId=null;drawerFetched=null;
+  document.getElementById("drawer-wrap").classList.add("hidden");
+  const u=new URL(location.href);u.searchParams.delete("job");
+  history.replaceState(null,"",u);
+}
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"&&drawerJobId)closeJob();});
+function drawerJob(){
+  return state.jobs.find(j=>j.id===drawerJobId)||
+    (drawerFetched&&drawerFetched.id===drawerJobId?drawerFetched:null);
+}
+function relRow(j,label){
+  return `<div class="rel" onclick="openJob(${j.id})">
+    <span>${label?esc(label)+" · ":""}<span class="kindbadge ${j.kind||"task"}">${{goal:"목표",epic:"에픽",story:"스토리",task:"태스크"}[j.kind||"task"]}</span>#${j.id} ${esc(j.title)}</span>
+    <span class="sub">${esc(agentName(j.to_agent))} · ${STATUS_LABEL[j.status]||j.status} ›</span></div>`;
+}
+function backlinks(j){
+  const re=new RegExp("#"+j.id+"(?![0-9])");
+  const out=[];
+  const snip=t=>{const s=String(t||"").replace(/\s+/g," ").trim();
+    const at=s.search(re);if(at<0)return "";
+    return (at>40?"…":"")+s.slice(Math.max(0,at-40),at+90)+(s.length>at+90?"…":"")};
+  for(const x of state.jobs){
+    if(x.id===j.id)continue;
+    for(const [field,label] of [["title","제목"],["body","본문"],
+        ["acceptance","검수기준"],["result","결과"]]){
+      if(re.test(x[field]||""))
+        out.push({job:x,src:`#${x.id} ${x.title} (${label})`,snip:snip(x[field])});
+    }
+    for(const u of x.updates||[])
+      if(re.test(u.title||"")||re.test(u.body||""))
+        out.push({job:x,src:`#${x.id} ${x.title} · ${UPDATE_LABEL[u.type]||u.type} ${u.title||""}`,
+          snip:snip(u.body||u.title)});
+    for(const m of x.feedback||[])
+      if(re.test(m.body||"")&&x.id!==j.id)
+        out.push({job:x,src:`#${x.id} ${x.title} · 의견 (${agentName(m.from_agent)})`,
+          snip:snip(m.body)});
+  }
+  for(const m of state.messages||[])
+    if(re.test(m.body||"")&&m.job_id!==j.id)
+      out.push({job:m.job_id?state.jobs.find(x=>x.id===m.job_id):null,
+        src:`협업방 · ${agentName(m.from_agent)}${m.job_id?" · 일감 #"+m.job_id:""}`,
+        snip:snip(m.body)});
+  return out.slice(0,30);
+}
+function drawerUpdates(j){
+  const ups=j.updates||[];
+  if(!ups.length)return '<div class="empty">실행블록이 없어요</div>';
+  return ups.map(u=>`<div class="block ${u.type}">
+    <b>${UPDATE_LABEL[u.type]||u.type}</b> ${esc(u.title||"")}
+    <span class="sub">${esc(agentName(u.agent))} · ${u.status==="open"?"열림":esc(u.status)} · ${esc(u.created_at||"")}</span>
+    ${u.body?`<div class="body">${md(u.body)}</div>`:""}
+    ${u.url?`<div><a href="${esc(u.url)}" target="_blank" rel="noopener">🔗 ${esc(u.url)}</a></div>`:""}
+    ${u.file_name?`<div><button class="btn ghost small" onclick="downloadFile(${u.id},'${esc(u.file_name)}')">⬇️ ${esc(u.file_name)} 다운로드</button></div>`:""}
+    ${u.resolution?`<div class="body">결정/해결: ${md(u.resolution)}</div>`:""}
+    ${u.status==="open"&&u.type==="decision"&&!demoMode?`
+      <textarea id="dec-note-drawer-${u.id}" rows="2" placeholder="결정 메모 (선택)"
+        oninput="decDrafts[${u.id}]=this.value" style="margin-top:8px">${esc(decDrafts[u.id]||"")}</textarea>
+      <div class="actions" style="display:flex;gap:6px;margin-top:7px">
+      <button class="btn small dec-btn-${u.id}" onclick="resolveUpdate(${u.id},'approved','drawer')">✅ 승인</button>
+      <button class="btn ghost small dec-btn-${u.id}" onclick="resolveUpdate(${u.id},'rejected','drawer')">반려</button></div>
+      ${decErrorHtml(u.id)}`:""}
+    ${u.status==="open"&&u.type==="blocker"&&!demoMode?`<div class="actions" style="margin-top:7px">
+      <button class="btn small dec-btn-${u.id}" onclick="resolveUpdate(${u.id},'resolved')">해결됨으로 표시</button></div>`:""}
+  </div>`).join("");
+}
+async function sendDrawerFeedback(id,kind){
+  const el=document.getElementById("fb-drawer-"+id);
+  const message=(el?el.value:"").trim();
+  if(!message){alert("의견 내용을 입력해 주세요");return}
+  try{
+    await api(`/jobs/${id}/feedback`,"POST",{message,kind});
+    delete fbDrafts[id];await refresh();renderDrawer(true);
+  }catch(e){alert("전송에 실패했어요. 잠시 후 다시 시도해주세요. ("+e.message+")")}
+}
+function renderDrawer(force){
+  const wrap=document.getElementById("drawer-wrap");
+  if(!drawerJobId||wrap.classList.contains("hidden"))return;
+  const ae=document.activeElement;
+  if(!force&&ae&&document.getElementById("drawer").contains(ae)&&
+     (ae.tagName==="TEXTAREA"||ae.tagName==="INPUT"))return;
+  const j=drawerJob();
+  const box=document.getElementById("drawer");
+  if(!j){box.innerHTML='<div class="empty">일감을 불러오는 중이에요…</div>';return}
+  const kindLabel={goal:"🎯 목표 L0",epic:"에픽 L1",story:"스토리 L2",task:"태스크 L3"}[j.kind||"task"];
+  const parent=state.jobs.find(x=>x.id===j.parent_id);
+  const kids=state.jobs.filter(x=>x.parent_id===j.id);
+  const blockedIds=(()=>{try{return JSON.parse(j.blocked_by||"[]")}catch(e){return[]}})();
+  const blocked=blockedIds.map(id=>state.jobs.find(x=>x.id===id)).filter(Boolean);
+  const waiting=state.jobs.filter(x=>{
+    try{return JSON.parse(x.blocked_by||"[]").includes(j.id)}catch(e){return false}});
+  const crumbs=ancestors(j);
+  const fb=(j.feedback||[]);
+  const bl=backlinks(j);
+  const meta=[
+    ["상태",`<span class="badge ${j.status}">${STATUS_LABEL[j.status]||j.status}</span>`],
+    ["담당",`${agentIcon(j.to_agent)} ${esc(agentName(j.to_agent))}`],
+    ["요청",`${agentIcon(j.from_agent)} ${esc(agentName(j.from_agent))}`],
+    j.tf?["TF",esc(j.tf)]:null,
+    j.sprint?["스프린트","🏃 "+esc(j.sprint)]:null,
+    j.points?["포인트","◆ "+j.points+"pt"]:null,
+    j.due_date?["마감","📅 "+esc(j.due_date)]:null,
+    ["생성",esc(j.created_at||"")],
+    j.finished_at?["종료",esc(j.finished_at)]:null,
+  ].filter(Boolean);
+  box.innerHTML=`
+    <div class="crumb">${crumbs.map(x=>x.id===j.id
+      ?`<b>#${x.id}</b>`:`<a onclick="openJob(${x.id})">#${x.id} ${esc(x.title)}</a>`).join(" › ")}</div>
+    <div class="d-head">
+      <div class="d-title"><span class="kindbadge ${j.kind||"task"}">${kindLabel}</span>#${j.id} ${esc(j.title)}</div>
+      <button class="btn ghost small d-close" onclick="closeJob()">✕ 닫기</button>
+    </div>
+    <div class="d-meta">${meta.map(([k,v])=>`<div><b>${k}</b>${v}</div>`).join("")}</div>
+    ${j.kind==="goal"?`<button class="btn ghost small" onclick="closeJob();openGoal(${j.id})">🎯 목표 구조 상세 보기 ›</button>`:""}
+    ${j.body?`<div class="d-sec">본문</div>${md(j.body)}`:""}
+    ${j.acceptance?`<div class="d-sec">✅ 검수기준</div>${md(j.acceptance)}`:""}
+    ${j.result?`<div class="d-sec">결과</div>${md(j.result)}`:""}
+    ${j.error?`<div class="d-sec">오류</div>${md(j.error)}`:""}
+    ${(parent||kids.length||blocked.length||waiting.length)?`<div class="d-sec">연결된 일감</div>
+      ${parent?relRow(parent,"부모"):""}
+      ${kids.map(k=>relRow(k,"하위")).join("")}
+      ${blocked.map(k=>relRow(k,"🔒 선행")).join("")}
+      ${waiting.map(k=>relRow(k,"⏳ 후행 (나를 기다림)")).join("")}`:""}
+    <div class="d-sec">실행블록 ${(j.updates||[]).length}건</div>
+    ${drawerUpdates(j)}
+    <div class="d-sec">의견·피드백 기록 ${fb.length}건</div>
+    ${fb.length?fb.map(m=>`<div class="fb"><div class="msg"><b>${agentIcon(m.from_agent)} ${esc(agentName(m.from_agent))}</b>
+      <span class="sub">${esc(m.created_at||"")}</span>${md((m.body||"").replace(/^일감 #\d+ /,""))}</div></div>`).join("")
+      :'<div class="empty">아직 의견이 없어요</div>'}
+    ${j.status!=="cancelled"&&!demoMode?`
+      <textarea id="fb-drawer-${j.id}" placeholder="의견을 남겨주세요 (기본: 쪼개기·분업)"
+        oninput="fbDrafts[${j.id}]=this.value">${esc(fbDrafts[j.id]||"")}</textarea>
+      <div style="display:flex;gap:6px;margin-top:7px">
+        <button class="btn small" onclick="sendDrawerFeedback(${j.id},'decompose')">🧩 의견 보내기</button>
+        <button class="btn ghost small" onclick="sendDrawerFeedback(${j.id},'question')">❓ 질문만</button>
+      </div>`:""}
+    <div class="d-sec">🔗 백링크 — 이 일감을 언급한 곳 ${bl.length}건</div>
+    ${bl.length?bl.map(b=>`<div class="backlink">
+        <div class="src" ${b.job?`onclick="openJob(${b.job.id})"`:""}>${esc(b.src)}${b.job?" ›":""}</div>
+        ${b.snip?`<div class="snip">${esc(b.snip)}</div>`:""}</div>`).join("")
+      :'<div class="empty">아직 언급한 곳이 없어요</div>'}`;
+}
+
 function ancestors(j){
   const chain=[];let cur=j;
   while(cur){chain.unshift(cur);cur=state.jobs.find(x=>x.id===cur.parent_id);}
@@ -1835,7 +1530,7 @@ function goContext(jobId){
   view="issues";
   document.querySelectorAll(".nav").forEach(x=>
     x.classList.toggle("active",x.dataset.view==="issues"));
-  ["inbox","issues","org","activity","new","graph"].forEach(v=>
+  ["inbox","issues","org","activity","files","new"].forEach(v=>
     document.getElementById("view-"+v).classList.toggle("hidden",v!=="issues"));
   document.getElementById("view-title").textContent="목표·일감";
   document.getElementById("view-sub").textContent="에이전트들이 맡은 일과 상태";
@@ -1843,21 +1538,97 @@ function goContext(jobId){
   render();
   document.getElementById("goals").scrollIntoView({behavior:"smooth"});
 }
+
+function fileKindOf(name){const ext=(name||"").toLowerCase().match(/\.[a-z0-9]+$/)?.[0]||"";
+  if([".png",".jpg",".jpeg",".gif",".webp",".svg"].includes(ext))return "image";
+  if([".mp4",".mov",".webm",".mkv"].includes(ext))return "video";
+  if([".mp3",".wav",".m4a",".ogg"].includes(ext))return "audio";
+  return "doc";}
+function attachmentsHtml(u,j){
+  const files=[];const seen=new Set();
+  for(const x of [u,...(j.updates||[])]){ 
+    if(x.file_name&&!seen.has(x.id)){seen.add(x.id);files.push(x);}}
+  const links=[];const lseen=new Set();
+  for(const x of [u,...(j.updates||[])]){ 
+    if(x.url&&!lseen.has(x.url)){lseen.add(x.url);links.push(x);}}
+  if(!files.length&&!links.length)return "";
+  const rows=files.map(x=>{const k=fileKindOf(x.file_name);
+    const ext=(x.file_name||"").toLowerCase().match(/\.[a-z0-9]+$/)?.[0]||"";
+    const canPreview=["image","video","audio"].includes(k)
+      ||[".md",".txt",".json",".csv",".srt"].includes(ext);
+    if(!state.files)state.files=[];
+    if(!state.files.some(f=>f.update_id===x.id))
+      state.files.push({update_id:x.id,file_name:x.file_name,kind:k,ext});
+    return `<div class="actions" style="align-items:center">
+      <span>${FILE_ICON[k]||"📦"} ${esc(x.file_name)}</span>
+      ${canPreview?`<button class="btn ghost small" onclick="previewFile(${x.id},'dec-preview-${u.id}')">👁️ 바로보기</button>`:""}
+      <button class="btn ghost small" onclick="downloadFile(${x.id},'${esc(x.file_name)}')">⬇️ 다운로드</button>
+    </div>`;}).join("");
+  const linkRows=links.map(x=>`<div class="actions">
+    <a class="btn ghost small" href="${esc(x.url)}" target="_blank" rel="noopener">🔗 링크 열기</a>
+    <span class="sub" style="word-break:break-all">${esc(x.url)}</span></div>`).join("");
+  return `<div class="sub" style="margin-top:10px">📎 근거 파일 — 판정 전에 바로 확인하세요</div>
+    ${rows}${linkRows}<div id="dec-preview-${u.id}"></div>`;
+}
+
 function inboxItem(u,j){
   const ctx=ancestors(j).map(x=>esc(x.title)).join(" › ");
-  const actions=demoMode?"":(u.status==="open"&&u.type==="decision"
-    ?`<div class="actions"><button class="btn small" onclick="resolveUpdate(${u.id},'approved')">승인</button>
-       <button class="btn ghost small" onclick="resolveUpdate(${u.id},'rejected')">반려</button></div>`
-    :u.status==="open"&&u.type==="blocker"
-    ?`<div class="actions"><button class="btn small" onclick="resolveUpdate(${u.id},'resolved')">해결됨으로 표시</button></div>`:"");
+  if(u.type==="decision"&&u.status==="open"){
+    const open=openDecisionId===u.id;
+    const preview=(u.body||"").split("\n").find(x=>x.trim())||"";
+    const detail=open?`
+      ${u.body?`<div class="body">${md(u.body)}</div>`:""}
+      ${u.url?`<div><a href="${esc(u.url)}" target="_blank" rel="noopener">🔗 ${esc(u.url)}</a></div>`:""}
+      ${u.file_name?`<div class="actions"><button class="btn ghost small" onclick="downloadFile(${u.id},'${esc(u.file_name)}')">⬇️ ${esc(u.file_name)} 다운로드</button></div>`:""}
+      ${attachmentsHtml(u,j)}
+      ${demoMode?"":`<textarea class="dec-note" id="dec-note-inbox-${u.id}" rows="2"
+        placeholder="결정 메모 (선택) — 승인 조건이나 반려 이유를 적으면 담당에게 전달돼요"
+        oninput="decDrafts[${u.id}]=this.value">${esc(decDrafts[u.id]||"")}</textarea>
+      <div class="actions">
+        <button class="btn small dec-btn-${u.id}" onclick="resolveUpdate(${u.id},'approved','inbox')">✅ 승인</button>
+        <button class="btn ghost small dec-btn-${u.id}" onclick="resolveUpdate(${u.id},'rejected','inbox')">반려</button>
+        <button class="btn ghost small" onclick="goContext(${j.id})">일감 맥락 보기 ›</button>
+      </div>${decErrorHtml(u.id)}`}`:"";
+    return `<div class="inbox-item decision ${open?"open":""}" id="dec-card-${u.id}">
+      <div class="dec-head" onclick="toggleDecision(${u.id})" title="눌러서 바로 결정하기">
+        <div class="ctx">${ctx} · #${j.id}</div>
+        <div class="ttl">🧭 ${esc(u.title||"")}</div>
+        <div class="sub">${agentIcon(u.agent)} ${esc(agentName(u.agent))} · ${esc(u.created_at||"")}</div>
+        ${open?"":`<div class="preview">${esc(preview)}</div>
+        <div class="dec-toggle">눌러서 선택지·권장안 보고 바로 결정하기 ▾</div>`}
+      </div>${detail}</div>`;
+  }
+  let actions="",blkExtra="";
+  if(u.status==="open"&&u.type==="blocker"&&!demoMode){
+    const {b,idx}=blkBottleneck(u,j);
+    const open=blkOpen.has(u.id);
+    const fake={type:"blocker",job_id:j.id,agent:u.agent,title:b.title};
+    actions=`<div class="actions">
+      <button class="btn small dec-btn-${u.id}" onclick="resolveUpdate(${u.id},'resolved')">해결됨으로 표시</button>
+      <button class="btn ghost small" onclick="toggleBlk(${u.id})">💬 지시하기 ${open?"▴":"▾"}</button>
+    </div>${decErrorHtml(u.id)}`;
+    if(open)blkExtra=`<div class="bn-form">
+      <label class="sub">지시 받을 에이전트</label>
+      <select id="blk-to-${u.id}" onchange="blkChoice[${u.id}]=this.value"
+        style="width:100%;margin:4px 0 8px">${bnAgentOptions(fake)}</select>
+      <textarea id="blk-${u.id}" placeholder="이 멈춤을 풀어줘 — 어떻게 할지 지시만 적어주세요"
+        oninput="blkDrafts[${u.id}]=this.value"
+        style="width:100%;box-sizing:border-box;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;min-height:64px">${esc(blkDrafts[u.id]||"")}</textarea>
+      <div class="bn-actions">
+        <button class="btn small" onclick="sendBlk(${u.id},${j.id},'decompose')">🧩 의견 보내기</button>
+        <button class="btn ghost small" onclick="sendBlk(${u.id},${j.id},'question')">❓ 질문만</button>
+        <span class="sub">현재 담당이 아닌 에이전트를 고르면 이어받기 일감이 생겨요</span>
+      </div></div>`;
+    if(idx>=0)blkExtra+=bnFeedHtml(b,idx);
+  }
   return `<div class="inbox-item ${u.type}">
     <div class="ctx" onclick="goContext(${j.id})" title="일감 맥락 보기">${ctx} · #${j.id} ›</div>
     <div class="ttl">${UPDATE_LABEL[u.type]||u.type} · ${esc(u.title||"")}</div>
     <div class="sub">${agentIcon(u.agent)} ${esc(agentName(u.agent))} · ${esc(u.created_at||"")}</div>
-    ${u.body?`<div class="body">${rich(u.body)}</div>`:""}
-    ${u.url?`<div><a href="${esc(fixLocalUrl(u.url))}" onclick="event.preventDefault();openLocal('${esc(u.url)}')">🔗 ${esc(u.url)}</a></div>`:""}
-    ${u.file_name?`<div class="actions"><button class="btn ghost small" onclick="downloadFile(${u.id},'${esc(u.file_name)}')">⬇️ ${esc(u.file_name)} 다운로드</button></div>`:""}
-    ${actions}</div>`;
+    ${u.body?`<div class="body">${md(u.body)}</div>`:""}
+    ${u.url?`<div><a href="${esc(u.url)}" target="_blank" rel="noopener">🔗 ${esc(u.url)}</a></div>`:""}
+    ${attachmentsHtml(u,j)}
+    ${actions}${blkExtra}</div>`;
 }
 
 function insightsHtml(){
@@ -1868,12 +1639,34 @@ function insightsHtml(){
     ${sum.sentences.map(x=>`<p>${esc(x)}</p>`).join("")}</div>`;
   const bn=ins.bottlenecks||[];
   const bnHtml=`<div class="inbox-sec">🚧 병목 — 풀면 빨라지는 것들 ${bn.length}건</div>`+
-    (bn.length?bn.map(b=>`<div class="bneck s${b.severity}"
-        ${b.job_id?`onclick="goContext(${b.job_id})" title="해당 일감으로 이동"`:""}>
-      <div class="sev">${b.severity}</div><div>
+    (bn.length?bn.map((b,i)=>{
+      const k=bnKey(b),open=openBn===k;
+      const target=b.job_id?`선택한 에이전트에게 전송돼요. 현재 담당이 아닌 에이전트를 고르면 이어받기 일감이 생겨요`
+        :"선택한 에이전트에게 협업방 지시로 전송돼요";
+      const form=open&&!demoMode?`<div class="bn-form">
+        <label class="sub">지시 받을 에이전트</label>
+        <select id="bn-to-${i}" onchange="bnChoiceInput(${i},this.value)"
+          style="width:100%;margin:4px 0 8px">${bnAgentOptions(b)}</select>
+        <textarea id="bn-${i}" placeholder="이 병목을 풀어줘: ${esc(b.title)} — 어떻게 할지 지시만 적어주세요"
+          oninput="bnDraftInput(${i},this.value)">${esc(bnDrafts[k]||"")}</textarea>
+        <div class="bn-actions">
+          ${b.job_id?`<button class="btn small" onclick="sendBn(${i},'decompose')">🧩 의견 보내기</button>
+          <button class="btn ghost small" onclick="sendBn(${i},'question')">❓ 질문만</button>`
+          :`<button class="btn small" onclick="sendBn(${i},'decompose')">💬 지시 보내기</button>`}
+          <span class="sub">${target}</span>
+        </div></div>`:"";
+      return `<div class="bneck s${b.severity}">
+      <div class="sev">${b.severity}</div><div class="bn-main">
+      <div class="bn-head" ${demoMode?"":`onclick="toggleBn(${i})" title="눌러서 바로 지시하기"`}>
       <div class="ttl">${esc(b.title)}</div>
       <div class="det">${esc(b.detail)}</div>
-      <div class="fix">💡 푸는 법: ${esc(b.suggestion)}</div></div></div>`).join("")
+      <div class="fix">💡 푸는 법: ${esc(b.suggestion)}</div></div>
+      ${demoMode?"":`<div class="bn-actions">
+        <button class="btn ghost small" onclick="toggleBn(${i})">💬 지시하기 ${open?"▴":"▾"}</button>
+        ${b.job_id?`<button class="btn ghost small" onclick="goContext(${b.job_id})">일감 보기 ›</button>`:""}
+        ${bnSent[k]?`<span class="bn-sent">✅ 지시 전송됨 ${esc(bnSent[k])}</span>`:""}
+      </div>`}
+      ${form}${bnFeedHtml(b,i)}</div></div>`;}).join("")
       :'<div class="empty">병목이 없어요. 지금 흐름 그대로 가면 돼요.</div>');
   const goalBars=(ins.goals||[]).map(g=>{
     const seg=(k,label)=>g[k]?`<i class="${k}" style="width:${100*g[k]/Math.max(g.total,1)}%" title="${label} ${g[k]}"></i>`:"";
@@ -1885,7 +1678,7 @@ function insightsHtml(){
     ||'<div class="empty">목표가 없어요</div>';
   const maxLoad=Math.max(1,...(ins.agents||[]).map(a=>a.open));
   const loadBars=(ins.agents||[]).filter(a=>a.open||a.done).map(a=>
-    `<div class="loadrow"><span class="nm">${esc(a.icon||"🤖")} ${esc(a.name)}</span>
+    `<div class="loadrow"><span class="nm">${esc(a.icon||"🤖")} ${esc(dispName(a))}</span>
      <span class="loadbar"><i class="${a.overloaded?"over":""}" style="width:${100*a.open/maxLoad}%"></i></span>
      <span class="sub">열린 ${a.open} · 완료 ${a.done}${a.overloaded?" · 🏋️ 과부하":""}</span></div>`).join("")
     ||'<div class="empty">에이전트가 없어요</div>';
@@ -1930,36 +1723,9 @@ function onboardingHtml(){
       <b>prompts/guide-me.md</b> 프롬프트를 붙여넣어 셋팅 가이드를 받으세요.</div>
   </div>`;
 }
-
 function switchView(v){
   const b=document.querySelector(`.nav[data-view="${v}"]`);
   if(b) b.click();
-}
-function pairingHtml(){
-  const list=(state.pairings||[]).filter(x=>x.status==="pending_owner");
-  if(!list.length) return "";
-  return `<div class="inbox-sec">🔐 기기 연결 승인 대기 ${list.length}건</div>`
-    +list.map(x=>`<div class="inbox-item decision">
-      <div class="ttl">관리자 ${esc(agentName(x.requested_by||""))}의 에이전트 연결 승인 요청</div>
-      <div class="sub">대상 <b>${esc(x.agent_name||x.agent_id||"?")}</b> (${esc(x.agent_id||"?")})
-        · 연결 코드 <b style="letter-spacing:.15em">${esc(x.code)}</b>
-        · 승인하면 전용 토큰이 발급돼요 (코드 10분 유효)</div>
-      <div class="actions">
-        <button class="btn small" onclick="pairDecide('${esc(x.code)}',true)">승인</button>
-        <button class="btn ghost small" onclick="pairDecide('${esc(x.code)}',false)">거절</button>
-      </div></div>`).join("");
-}
-async function pairDecide(code,ok){
-  try{
-    await api(ok?"/pair/approve":"/pair/reject","POST",{code});
-    refresh();
-  }catch(e){alert("처리 실패: "+e.message);}
-}
-async function toggleAdmin(id,on){
-  try{
-    await api("/agents/"+encodeURIComponent(id),"PATCH",{is_admin:on});
-    await refresh();renderDrill();
-  }catch(e){alert("관리자 권한 변경 실패: "+e.message);}
 }
 function renderInbox(){
   const items=[];
@@ -1969,7 +1735,9 @@ function renderInbox(){
   const blockers=items.filter(x=>x.u.type==="blocker"&&x.u.status==="open").sort(byNew);
   const outputs=items.filter(x=>x.u.type==="output").sort(byNew).slice(0,10);
   const answers=items.filter(x=>x.u.type==="answer").sort(byNew).slice(0,10);
-  document.getElementById("count-inbox").textContent=decisions.length+blockers.length+(state.pairings||[]).filter(x=>x.status==="pending_owner").length;
+  document.getElementById("count-inbox").textContent=
+    decisions.length+blockers.length+(myId==="owner"?pendingPairs.length:0);
+  if(!decisionInit&&decisions.length){openDecisionId=decisions[0].u.id;decisionInit=true;}
   const sec=(title,list,empty)=>`<div class="inbox-sec">${title} ${list.length}건</div>`+
     (list.length?list.map(x=>inboxItem(x.u,x.j)).join(""):`<div class="empty">${empty}</div>`);
   document.getElementById("inbox").innerHTML=
@@ -1977,10 +1745,11 @@ function renderInbox(){
     +onboardingHtml()
     +`<div class="inbox-head"><h2>📥 내 결정 대기</h2>
       <span class="sub">어디서 열어도 같은 인박스 — 휴대폰 앱과 PC 브라우저가 동기화돼요</span></div>`
-    +insightsHtml()
-    +pairingHtml()
-    +sec("🧭 의사결정 대기",decisions,"결정할 게 없어요. 에이전트들이 알아서 굴러가는 중이에요.")
+    +(decisionFlash?`<div class="dec-flash">${esc(decisionFlash)}</div>`:"")
+    +pairCardsHtml()
+    +sec("🧭 의사결정 대기 — 카드를 누르면 바로 결정할 수 있어요",decisions,"결정할 게 없어요. 에이전트들이 알아서 굴러가는 중이에요.")
     +sec("⛔ 멈춤·이슈",blockers,"멈춘 일이 없어요.")
+    +insightsHtml()
     +sec("📦 최근 아웃풋",outputs,"아직 아웃풋이 없어요.")
     +sec("💬 최근 답변",answers,"아직 답변이 없어요.");
 }
@@ -1989,8 +1758,13 @@ function exportUrl(path){
   return path+(selectedGoal?`?goal_id=${selectedGoal}`:"");
 }
 async function downloadExport(path,name){
-  await ensureSession();
-  location.href=path;
+  const r=await fetch(exportUrl(path),
+    {headers:token?{Authorization:"Bearer "+token}:{}});
+  if(!r.ok){alert("내보내기 실패");return}
+  const blob=await r.blob();
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);a.download=name;a.click();
+  URL.revokeObjectURL(a.href);
 }
 async function copyMermaid(btn){
   const r=await fetch(exportUrl("/export/mermaid"),
@@ -2047,8 +1821,8 @@ POST ${base}/jobs/{id}/updates
 6. 구조 요약(하위 개수·분업·순서·마감·검수기준·남은 질문)을 실행블록으로 보고해줘.
 주인 의견이 달리면 쪼개기·분업 세팅 일감이 자동으로 와. 그 지침대로 구조를 세팅해줘.
 - 결제·개인정보 입력·외부 연락은 주인 승인(의사결정 블록) 후에만 실행해.
-- heartbeat: 작업 중 60초, 대기 중 90초 이내 간격으로 POST /agents/heartbeat. 180초 넘기면 오프라인 표시되고 감시 알림이 올라가. 스스로 반복 못 하면 scripts/agent-heartbeat.py를 상시 실행하거나 예약 실행에 1분 간격 등록해줘. (docs/harness.md)
-- 일감 순서: 확인(최소 3분 주기) → claim → 수행 → 아웃풋 블록 → complete. claim 없이 작업 금지, 30분 막히면 blocker 블록.`;
+- 토큰 사용량을 알면 heartbeat나 완료 보고에 {"tokens_delta":증분,"report_id":"고유값"}를 함께 보내줘 (또는 POST /usage). report_id가 같으면 중복 집계되지 않아.
+- 주기적으로 heartbeat와 일감 확인을 반복해줘.`;
 }
 async function copyText(text,btn){
   try{await navigator.clipboard.writeText(text);}
@@ -2084,7 +1858,7 @@ async function applyTemplate(id){
       r.agents.map(a=>{
         if(a.token)lastConnect[a.id]=a;
         return `<div class="inbox-item" style="margin-top:8px">
-          <b>${esc(a.icon||"🤖")} ${esc(a.name)}</b> <span class="sub">${esc(a.role||"")}</span>
+          <b>${esc(a.icon||"🤖")} ${esc(dispName(a))}</b> <span class="sub">${esc(a.role||"")}</span>
           ${a.token?`<div class="actions"><button class="btn small" onclick="copyConnect('${a.id}',this)">📋 연결 프롬프트 복사</button></div>`
                    :'<div class="sub">이미 있는 에이전트예요. 기존 토큰을 쓰세요.</div>'}
         </div>`}).join("");
@@ -2092,21 +1866,162 @@ async function applyTemplate(id){
   }catch(e){alert("실패: "+e.message)}
 }
 
+
+let fileQuery="",fileKind="";
+let openPreviewId=null,fileListShown=[],filesSig="";
+const FILE_ICON={doc:"📄",image:"🖼️",video:"🎬",audio:"🎧",etc:"📦"};
+function fmtSize(n){if(n==null)return "크기 모름";
+  if(n<1024)return n+"B";if(n<1048576)return (n/1024).toFixed(1)+"KB";
+  if(n<1073741824)return (n/1048576).toFixed(1)+"MB";
+  return (n/1073741824).toFixed(2)+"GB";}
+function canPreviewFile(f){return ["image","video","audio"].includes(f.kind)
+  ||[".md",".txt",".json",".csv",".srt"].includes(f.ext);}
+function renderFiles(){
+  const box=document.getElementById("files");if(!box)return;
+  let list=(state.files||[]).slice();
+  const q=fileQuery.trim().toLowerCase();
+  if(fileKind)list=list.filter(f=>f.kind===fileKind);
+  if(q)list=list.filter(f=>((f.file_name||"")+" "+(f.job_title||"")+" "+
+    (f.agent||"")+" "+agentName(f.agent)).toLowerCase().includes(q));
+  document.getElementById("file-count").textContent=
+    `파일 ${list.length}개 · 최신순`;
+  fileListShown=list.filter(canPreviewFile).map(f=>f.update_id);
+  // Skip rebuild when nothing changed: the 5s refresh must not wipe an
+  // open preview or restart a playing video.
+  const sig=list.map(f=>f.update_id+":"+(f.size||0)).join(",");
+  if(sig===filesSig&&box.innerHTML)return;
+  filesSig=sig;
+  if(openPreviewId!=null&&!fileListShown.includes(openPreviewId))
+    openPreviewId=null;
+  box.innerHTML=list.length?list.map(f=>`<div class="inbox-item" id="file-card-${f.update_id}">
+    <div class="ttl">${FILE_ICON[f.kind]||"📦"} ${esc(f.file_name||"")}</div>
+    <div class="sub">${fmtSize(f.size)} · ${agentIcon(f.agent)} ${esc(agentName(f.agent))}
+      · ${esc((f.created_at||"").slice(0,16).replace("T"," "))}</div>
+    ${f.job_id?`<div class="sub">일감 <a href="#" onclick="openJob(${f.job_id});return false">#${f.job_id} ${esc(f.job_title||"")}</a></div>`:""}
+    <div class="actions">
+      ${canPreviewFile(f)
+        ?`<button class="btn ghost small" id="pv-btn-${f.update_id}" onclick="togglePreview(${f.update_id})">${openPreviewId===f.update_id?"🙈 접기":"👁️ 미리보기"}</button>`:""}
+      <button class="btn small" onclick="downloadFile(${f.update_id},'${esc(f.file_name||"file")}')">⬇️ 다운로드</button>
+    </div>
+    <div id="file-preview-${f.update_id}"></div></div>`).join("")
+    :'<div class="empty">파일이 없어요. 에이전트가 아웃풋 블록으로 파일을 올리면 여기 모여요.</div>';
+  if(openPreviewId!=null)fillPreview(openPreviewId,false);
+}
+async function previewInner(f){
+  const uid=f.update_id;
+  const headers=token?{Authorization:"Bearer "+token}:{};
+  if(f.kind==="image"||f.kind==="video"||f.kind==="audio"){
+    // Stream via session cookie (Range/seek works, no token in URL,
+    // no full download first). Ensure the cookie exists first.
+    if(token)await fetch("/session",{method:"POST",headers:{...headers,"Content-Type":"application/json"},body:"{}"}).catch(()=>{});
+    const url=`/files/${uid}?inline=1`;
+    return f.kind==="image"?`<img src="${url}" alt="${esc(f.file_name||"")}">`
+      :f.kind==="video"?`<video src="${url}" controls preload="metadata" playsinline></video>`
+      :`<audio src="${url}" controls preload="metadata" style="width:100%"></audio>`;
+  }
+  const r=await fetch(`/files/${uid}?inline=1`,{headers});
+  if(!r.ok)throw new Error(r.status);
+  const text=await r.text();
+  return f.ext===".md"?`<div class="body">${md(text)}</div>`
+    :`<pre>${esc(text.slice(0,50000))}</pre>`;
+}
+function stopPreviewMedia(root){
+  (root||document).querySelectorAll("#files video,#files audio")
+    .forEach(m=>{try{m.pause();m.removeAttribute("src");m.load();}catch(e){}});
+}
+function setPreviewBtn(uid,label){
+  const b=document.getElementById("pv-btn-"+uid);
+  if(b)b.textContent=label;
+}
+function ensurePreviewVisible(slot){
+  const r=slot.getBoundingClientRect();
+  // Minimal scroll: only move if the preview top is off-screen or
+  // barely peeking in at the bottom, so the list position is kept.
+  if(r.top<0)window.scrollBy({top:r.top-8,behavior:"smooth"});
+  else if(r.top>window.innerHeight-160)
+    window.scrollBy({top:r.top-Math.min(160,window.innerHeight*0.25),
+      behavior:"smooth"});
+}
+async function fillPreview(uid,scroll){
+  const f=(state.files||[]).find(x=>x.update_id===uid);if(!f)return;
+  const slot=document.getElementById("file-preview-"+uid);if(!slot)return;
+  const idx=fileListShown.indexOf(uid);
+  const head=`<div class="file-preview-head">
+    <span class="ttl">${FILE_ICON[f.kind]||"📦"} ${esc(f.file_name||"")}</span>
+    <button class="btn ghost small" onclick="stepPreview(-1)" ${idx<=0?"disabled":""}>◀ 이전</button>
+    <button class="btn ghost small" onclick="stepPreview(1)" ${idx<0||idx>=fileListShown.length-1?"disabled":""}>다음 ▶</button>
+    <button class="btn ghost small" onclick="closePreview()">닫기 ✕</button></div>`;
+  slot.innerHTML=`<div class="file-preview">${head}<div class="sub">불러오는 중…</div></div>`;
+  if(scroll)ensurePreviewVisible(slot);
+  try{
+    const inner=await previewInner(f);
+    if(openPreviewId!==uid)return; // switched away while loading
+    slot.innerHTML=`<div class="file-preview">${head}${inner}</div>`;
+    if(scroll)ensurePreviewVisible(slot);
+  }catch(e){
+    if(openPreviewId!==uid)return;
+    slot.innerHTML=`<div class="file-preview">${head}
+      <div class="sub">미리보기 실패: ${esc(e.message)}</div></div>`;
+  }
+}
+function openPreview(uid){
+  if(openPreviewId!=null&&openPreviewId!==uid){
+    const old=document.getElementById("file-preview-"+openPreviewId);
+    if(old){stopPreviewMedia(old);old.innerHTML="";}
+    setPreviewBtn(openPreviewId,"👁️ 미리보기");
+  }
+  openPreviewId=uid;
+  setPreviewBtn(uid,"🙈 접기");
+  fillPreview(uid,true);
+}
+function closePreview(){
+  if(openPreviewId==null)return;
+  const slot=document.getElementById("file-preview-"+openPreviewId);
+  if(slot){stopPreviewMedia(slot);slot.innerHTML="";}
+  setPreviewBtn(openPreviewId,"👁️ 미리보기");
+  openPreviewId=null;
+}
+function togglePreview(uid){
+  if(openPreviewId===uid)closePreview();else openPreview(uid);
+}
+function stepPreview(dir){
+  const idx=fileListShown.indexOf(openPreviewId);
+  const next=fileListShown[idx+dir];
+  if(next!=null)openPreview(next);
+}
+async function previewFile(uid,boxId){
+  // Decision-card evidence preview (already inline in its card).
+  if(!boxId){togglePreview(uid);return;}
+  const f=(state.files||[]).find(x=>x.update_id===uid);if(!f)return;
+  const box=document.getElementById(boxId);if(!box)return;
+  try{
+    const inner=await previewInner(f);
+    box.innerHTML=`<div class="panel"><h3>${FILE_ICON[f.kind]||"📦"} ${esc(f.file_name||"")}
+      <button class="btn ghost small" style="float:right" onclick="this.closest('.panel').remove()">닫기</button></h3>
+      ${inner}</div>`;
+  }catch(e){alert("미리보기 실패: "+e.message)}
+}
+
 function render(){
   const {agents,jobs,messages}=state;
-  renderInbox();
+  const bnTyping=document.activeElement&&
+    (document.activeElement.id.startsWith("bn-")||
+     document.activeElement.id.startsWith("blk-")||
+     document.activeElement.id.startsWith("dec-note-"));
+  if(!bnTyping)renderInbox();renderFiles();
   document.getElementById("count-jobs").textContent=
     jobs.filter(j=>["pending","pending_approval","running"].includes(j.status)).length;
   const q=(document.getElementById("search").value||"").trim().toLowerCase();
   const shownAgents=agents.filter(a=>matches(q,a.id,a.name,a.role,a.department))
     .slice().sort((x,y)=>{
-      const rank=a=>({working:0,blocked:1,error:1,idle:2,offline:3}[agentState(a).key]);
+      const rank=a=>(a.decision_waiting?-1:{working:0,blocked:1,error:1,idle:2,offline:3}[agentState(a).key]);
       return rank(x)-rank(y)||x.name.localeCompare(y.name)});
   document.getElementById("side-agents").innerHTML=shownAgents.map(a=>
-    `<div class="side-agent" onclick="openAgent('${a.id}')" title="클릭하면 실행 중인 태스크 보기"><span class="dot ${agentState(a).key}"></span>${agentIcon(a.id)} ${esc(a.name)}<span class="st">${agentState(a).label}</span></div>`).join("");
-  const opts=agents.filter(a=>a.id!=="owner").map(a=>`<option value="${a.id}">${esc(a.name)}</option>`).join("");
+    `<div class="side-agent"><span class="dot ${agentState(a).key}"></span>${agentIcon(a.id)} ${esc(dispName(a))}${a.decision_waiting?' <span title="결정 대기 중">🧭'+a.decision_waiting+"</span>":""}<span class="st">${agentState(a).label}</span></div>`).join("");
+  const opts=agents.filter(a=>a.id!=="owner").map(a=>`<option value="${a.id}">${esc(dispName(a))}</option>`).join("");
+  const workOpts=agents.filter(canWork).map(a=>`<option value="${a.id}">${esc(dispName(a))}</option>`).join("");
   const jobTo=document.getElementById("job-to"), msgTo=document.getElementById("msg-to");
-  if(jobTo.innerHTML!==opts)jobTo.innerHTML=opts;
+  if(jobTo.innerHTML!==workOpts)jobTo.innerHTML=workOpts;
   const msgOpts='<option value="">전체</option>'+opts;
   if(msgTo.innerHTML!==msgOpts)msgTo.innerHTML=msgOpts;
 
@@ -2134,9 +2049,9 @@ function render(){
     (working.length
       ? "<b>🔵 지금 일하는 중</b>"+working.map(a=>{
           const job=jobs.find(j=>j.id===a.current_job);
-          return `<span class="who">${agentIcon(a.id)} ${esc(a.name)}${job?" · #"+job.id+" "+esc(job.title):""}</span>`}).join("")
+          return `<span class="who${job?" clickable-job":""}" ${job?`onclick="openJob(${job.id})"`:""}>${agentIcon(a.id)} ${esc(dispName(a))}${job?" · #"+job.id+" "+esc(job.title):""}</span>`}).join("")
       : "<b>지금 일하는 에이전트 없음</b>")
-    + (stuck.length?`<span style="color:#f28b82">🔴 확인 필요: ${stuck.map(a=>esc(a.name)).join(", ")}</span>`:"")
+    + (stuck.length?`<span style="color:#f28b82">🔴 확인 필요: ${stuck.map(a=>esc(dispName(a))).join(", ")}</span>`:"")
     + `<span class="sub">🟢 대기 중 ${countState("idle")}명 · ⚪ 오프라인 ${countState("offline")}명</span>`;
   const statDefs=[
     ["🔵 일하는 중",countState("working"),"agent","working"],
@@ -2145,13 +2060,16 @@ function render(){
     ["⚪ 오프라인",countState("offline"),"agent","offline"],
     ["대기 중인 일감",byStatus(["pending","pending_approval"]).length,"job","pending,pending_approval"],
     ["완료한 일감",byStatus(["done"]).length,"job","done"],
+    ["🧭 결정 대기 중 에이전트",agents.filter(a=>a.decision_waiting).length,"agent","decision"],
     ["🧭 의사결정 대기",jobs.filter(j=>(j.updates||[]).some(u=>u.type==="decision"&&u.status==="open")).length,"update","decision"],
     ["⛔ 멈춤·이슈",jobs.filter(j=>(j.updates||[]).some(u=>u.type==="blocker"&&u.status==="open")).length,"update","blocker"]
   ];
-  document.getElementById("stats").innerHTML=statDefs.map(([l,n,type,key])=>
-    `<div class="stat clickable ${activeFilter&&activeFilter.type===type&&activeFilter.key===key?"active":""}"
-      onclick="openStatusDrill('${type}','${key}','${l}')" title="클릭하면 에이전트별로 파고들기">
-      <div class="n">${n}</div><div class="l">${l} ›</div></div>`).join("");
+  document.getElementById("stats").innerHTML=statDefs.map(([l,n,type,key])=>{
+    const isDec=key==="decision";
+    return `<div class="stat clickable ${!isDec&&activeFilter&&activeFilter.type===type&&activeFilter.key===key?"active":""}"
+      onclick="${isDec?"goDecisions()":`setFilter('${type}','${key}','${l}')`}"
+      title="${isDec?"클릭하면 결정 카드가 바로 펼쳐져요":"클릭하면 해당 건만 구조로 보기"}">
+      <div class="n">${n}</div><div class="l">${l} ›</div></div>`}).join("");
 
   const parentSel=document.getElementById("job-parent");
   const parentOpts='<option value="">없음 (최상위)</option>'+jobs
@@ -2183,11 +2101,10 @@ function render(){
       (list.length?list.map(jobCard).join(""):'<div class="empty">없어요</div>')+"</div>";
   }).join("");
 
-  const card=a=>`<div class="agent-card" onclick="openAgent('${a.id}')" title="클릭하면 실행 중인 태스크 보기">
-      <div class="avatar">${agentIcon(a.id)}</div><b>${esc(a.name)}</b>
+  const card=a=>`<div class="agent-card">
+      <div class="avatar">${agentIcon(a.id)}</div><b>${esc(dispName(a))}</b>
       <div class="role">${esc(a.role||(AGENT_META[a.id]||{}).role||a.id)}</div>
-      <span class="pill ${agentState(a).key}">${agentState(a).icon} ${agentState(a).label}</span>
-      ${a.is_admin?' <span class="pill working">🛡️ 관리자</span>':""}
+      <span class="pill ${agentState(a).key}">${agentState(a).icon} ${agentState(a).label}</span>${decisionBadge(a)}${usageLine(a)}
       ${a.tf?`<div class="meta" style="margin-top:6px">👥 ${esc(a.tf)}</div>`:""}
       <div class="meta" style="margin-top:9px">${a.current_job?(()=>{const job=jobs.find(j=>j.id===a.current_job);
         return "현재 일감 #"+a.current_job+(job?" "+esc(job.title):"")+"<br>"})():""}
@@ -2195,7 +2112,12 @@ function render(){
       완료 ${jobs.filter(j=>j.to_agent===a.id&&j.status==="done").length}건<br>
       ${relTime(a.last_seen)}</div></div>`;
   const depts=[...new Set(shownAgents.map(a=>a.department||"기타"))];
-  document.getElementById("org").innerHTML=depts.map(d=>
+  const usageTotal=shownAgents.reduce((t,a)=>t+((a.usage||{})[usagePeriod]||0),0);
+  const usageBar=usageTotal?`<div style="width:100%;margin:4px 0 10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+    <span class="sub">🪙 토큰 사용량</span>${["day","week","month","year"].map(p=>
+      `<button class="btn small ${usagePeriod===p?"":"ghost"}" onclick="setUsagePeriod('${p}')">${{day:"일",week:"주",month:"월",year:"년"}[p]}</button>`).join("")}
+    <span class="sub">${USAGE_LABEL[usagePeriod]} 전체 <b>${fmtTokens(usageTotal)}</b> 토큰</span></div>`:"";
+  document.getElementById("org").innerHTML=usageBar+depts.map(d=>
     `<div style="width:100%;margin:14px 0 4px"><h3 style="margin:0 0 10px;font-size:13px;color:var(--muted)">${esc(d)} · ${shownAgents.filter(a=>(a.department||"기타")===d).length}명</h3>
      <div class="org-row" style="justify-content:flex-start">${shownAgents.filter(a=>(a.department||"기타")===d).map(card).join("")}</div></div>`
   ).join("") || '<div class="empty">검색 결과가 없어요</div>';
@@ -2204,11 +2126,11 @@ function render(){
     `<div class="msg"><div class="avatar">${agentIcon(m.from_agent)}</div><div>
       <div class="head"><b>${esc(agentName(m.from_agent))}</b>${m.to_agent?" → "+esc(agentName(m.to_agent)):""}
       <span class="meta">${esc(m.created_at)}${m.job_id?" · 일감 #"+m.job_id:""}</span></div>
-      <div class="body">${rich(m.body)}</div></div></div>`).join("")
+      <div class="body">${md(m.body)}</div></div></div>`).join("")
     :'<div class="empty">아직 메시지가 없어요</div>';
+  renderDrawer();
   document.getElementById("updated").textContent=
     "업데이트 "+new Date().toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
-  renderViz();
 }
 
 async function refresh(){
@@ -2218,30 +2140,39 @@ async function refresh(){
     const probe=await fetch("/whoami");
     if(probe.ok){
       const who=await probe.json();
-      if(who.agent==="owner"&&token){token="";localStorage.removeItem("gw_token");}
       myId=who.agent;demoMode=!!who.demo;
+      autoOwner=who.auth==="tailscale";
+      sessionOwner=who.auth==="session";
+      if(autoOwner&&token){token="";localStorage.removeItem("gw_token");}
     }else if(token){
       const r=await fetch("/whoami",{headers:{Authorization:"Bearer "+token}});
-      if(r.ok) myId=(await r.json()).agent;
+      if(r.ok){const who=await r.json();myId=who.agent;
+        autoOwner=false;sessionOwner=false;}
     }
   }catch(e){}
-  if(!token&&myId!=="owner"){renderAuth();return;}
+  if(!token&&!autoOwner&&!sessionOwner&&!demoMode){renderAuth();return;}
   try{
-    const [a,j,m,ins,lnk,pr]=await Promise.all([api("/agents"),api("/jobs?limit=100"),
+    if(!sessionRenewed&&(token||sessionOwner)){
+      sessionRenewed=true;
+      fetch("/session",{method:"POST",body:"{}",
+        headers:token?{Authorization:"Bearer "+token,"Content-Type":"application/json"}:{"Content-Type":"application/json"}}).catch(()=>{});
+    }
+    const [a,j,m,ins,pp,fl]=await Promise.all([api("/agents"),api("/jobs?limit=100"),
       api("/collab/messages?limit=50"),api("/insights").catch(()=>null),
-      api("/links").catch(()=>null),
-      api("/pair/pending").catch(()=>null)]);
-    state={agents:a.agents,jobs:j.jobs,messages:m.messages,insights:ins,links:lnk,
-      pairings:(pr&&pr.pairings)||[]};
-    autoOwner = !token; renderAuth();
+      myId==="owner"?api("/pair/pending").catch(()=>null):Promise.resolve(null),
+      api("/files").catch(()=>null)]);
+    state={agents:a.agents,jobs:j.jobs,messages:m.messages,insights:ins,
+      files:fl?fl.files:[]};
+    const cf=document.getElementById("count-files");
+    if(cf)cf.textContent=state.files.length;
+    pendingPairs=pp?pp.pending:[];
+    renderAuth();
     render();
   }catch(e){/* unauthorized handled in api() */}
 }
-
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&drillStack.length)drillBack()});
-renderAuth();refresh().then(drillInitFromHash);loadTemplates();setInterval(refresh,5000);
+renderAuth();refresh().then(()=>{const qj=new URLSearchParams(location.search).get("job");
+  if(qj&&state.jobs.length)openJob(parseInt(qj));});loadTemplates();setInterval(refresh,5000);
 if("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(()=>{});
 </script>
-<div id="drill-modal" class="hidden" onclick="if(event.target===this)drillClose()"><div class="box" id="drill-modal-box"></div></div>
 </body>
 </html>

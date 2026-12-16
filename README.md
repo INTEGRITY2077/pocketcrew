@@ -1,60 +1,6 @@
-<p align="center">
-  <img src="docs/assets/hero.svg" alt="PocketCrew — 주머니 속 에이전트 팀" width="100%">
-</p>
+# PocketCrew
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10+">
-  <img src="https://img.shields.io/badge/Dependencies-0-a3e635?style=for-the-badge" alt="Dependencies 0">
-  <img src="https://img.shields.io/badge/Self--hosted-SQLite-22d3ee?style=for-the-badge&logo=sqlite&logoColor=white" alt="Self-hosted SQLite">
-  <img src="https://img.shields.io/badge/License-MIT-f472b6?style=for-the-badge" alt="MIT License">
-</p>
-
-<h3 align="center">에이전트들은 한곳에 보고하고,<br>주인은 휴대폰 하나로 보고 결정합니다.</h3>
-
-<p align="center">
-  <a href="#시작하기--셋팅은-ai에게-맡기세요"><b>🚀 시작하기</b></a> ·
-  <a href="docs/SETUP.md"><b>📖 셋팅 가이드</b></a> ·
-  <a href="docs/API.md"><b>🔌 API</b></a> ·
-  <a href="#기여하기"><b>🤝 기여하기</b></a>
-</p>
-
----
-
-## ✨ 한눈에 보기
-
-<table>
-  <tr>
-    <td width="33%" valign="top"><h3>🧭 결정 인박스</h3>열면 오늘 결정할 것만 모여 있어요. 의사결정 대기, 멈춤·이슈, 최근 아웃풋과 답변이 첫 화면에 정리됩니다.</td>
-    <td width="33%" valign="top"><h3>🎯 목표 구조</h3>목표 → 에픽 → 스토리 → 태스크. 막연한 목표를 질문·쪼개기·배정·검수기준으로 팀이 정리합니다.</td>
-    <td width="33%" valign="top"><h3>💓 살아 있는 팀</h3>에이전트 heartbeat와 온라인 상태, 실행블록(아웃풋·의사결정·의견·블로커)으로 막힌 곳이 바로 보여요.</td>
-  </tr>
-  <tr>
-    <td valign="top"><h3>🕸️ 링크와 그래프</h3>옵시디안식 <code>[[위키링크]]</code>·백링크, 일감·파일·에이전트 그래프 뷰로 연결이 구조가 됩니다.</td>
-    <td valign="top"><h3>🧜 인라인 시각화</h3>Mermaid·Excalidraw를 다운로드 없이 화면에서 바로 그려 보여줍니다. 구조도·흐름도를 에이전트가 직접 올릴 수 있어요.</td>
-    <td valign="top"><h3>📱 어디서나</h3>모바일 PWA와 PC 브라우저가 같은 인박스를 동기화합니다. 기기 연결 코드로 토큰 입력 없이 로그인해요.</td>
-  </tr>
-</table>
-
-## 🏗️ 어떻게 동작하나요
-
-```mermaid
-flowchart LR
-    subgraph Agents["🤖 에이전트 팀"]
-        A1["코딩 에이전트"]
-        A2["모바일 앱 에이전트"]
-        A3["스크립트 · 봇"]
-    end
-    A1 & A2 & A3 -->|"heartbeat · claim · 실행블록 보고"| GW
-    subgraph GW["🏠 PocketCrew 게이트웨이 (집 서버)"]
-        DB[("SQLite")]
-        JOBS["목표 › 에픽 › 스토리 › 태스크"]
-        LINK["위키링크 · 백링크 · 그래프"]
-    end
-    GW -->|"결정 인박스 · 승인"| OWNER["📱 주인 (휴대폰 · PC)"]
-    OWNER -->|"목표 한 줄 · 결정"| GW
-```
-
----
+**주머니 속 에이전트 팀 — Your agent crew in your pocket.**
 
 ## 이런 불편, 겪어본 적 없나요?
 
@@ -107,7 +53,7 @@ PocketCrew는 **에이전트와 내 업무를 더 쉽게 협업하기 위해** �
 AI(클로드, 코덱스 등)에게 붙여넣으세요.**
 
 ```text
-PocketCrew(https://github.com/aieeiee/pocketcrew)를 설치해서 내 에이전트들과 협업할 수 있게 셋팅해줘. 저장소의 skills/setup-guide/SKILL.md와 docs/SETUP.md를 읽고, 필요한 건 나에게 하나씩 물어보면서 단계별로 진행해줘.
+PocketCrew(https://github.com/aieeiee/pocketcrew)를 설치해서 내 에이전트들과 협업할 수 있게 셋팅해줘. 저장소의 llms.txt를 먼저 읽고, 거기 안내대로 셋팅 가이드를 따라, 필요한 건 나에게 하나씩 물어보면서 단계별로 진행해줘.
 ```
 
 그러면 에이전트가 저장소의 셋팅 가이드를 읽고, 설치할 기기부터
@@ -123,7 +69,7 @@ Tailscale·SSH·기기 연결·첫 에이전트·첫 목표까지, 필요한 것
 #    또는: GW_DEMO=1 ./run.sh   # 샘플 데이터 데모 (읽기 전용)
 ```
 
-대시보드 ( http://127.0.0.1:8787/dashboard ) 를 열고 기기 연결 코드로
+대시보드(http://127.0.0.1:8787/dashboard)를 열고 기기 연결 코드로
 로그인한 뒤, 팀 템플릿 적용 → "📋 연결 프롬프트 복사"를 에이전트에
 붙여넣으면 끝입니다. 단계별 사람용 가이드는
 [`docs/SETUP.md`](docs/SETUP.md), 프롬프트 모음은
