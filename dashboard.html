@@ -252,7 +252,16 @@ a.wiki.agent{color:#8ab4f8;border-bottom-color:#3a5f9e}
 #graph-svg .gnode{cursor:pointer}
 #graph-svg .gnode:hover circle{stroke:#fff;stroke-width:2}
 .graphlegend{font-size:11.5px;color:var(--muted);padding:8px 12px;border-top:1px solid var(--line);line-height:1.7}
-@media(max-width:640px){#graph-svg{height:58vh}#job-modal{padding:8px}}
+.graphctl{padding:10px 12px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.015)}
+.graphctl-head{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;font-size:13px}
+.graphctl-head .sp{flex:1}
+.graphctl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px 18px}
+.graphctl-item{display:grid;grid-template-columns:86px 1fr 52px;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.graphctl-item output{text-align:right;color:var(--text);font-variant-numeric:tabular-nums}
+.graphctl-item input[type=range]{width:100%;min-height:28px;accent-color:#8ab4f8;cursor:pointer;touch-action:pan-y}
+.graphctl-item select{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 8px;font-size:12.5px;width:100%}
+#graph-svg text{paint-order:stroke;stroke:#0a0c10;stroke-width:3px;stroke-linejoin:round}
+@media(max-width:640px){#graph-svg{height:58vh}#job-modal{padding:8px}.graphctl-grid{grid-template-columns:1fr}.graphctl-item{grid-template-columns:92px 1fr 54px}}
 
 
 /* ===== Drill-down navigation ===== */
@@ -359,6 +368,21 @@ a.wiki.agent{color:#8ab4f8;border-bottom-color:#3a5f9e}
         <button class="btn ghost small" onclick="loadGraph()">↻ 다시 그리기</button>
         <span class="sub" id="graph-info"></span>
       </div>
+      <div class="graphctl" id="graph-ctl">
+        <div class="graphctl-head"><b>🧲 중력 조정</b><span class="sub">슬라이더를 움직이면 바로 다시 배치돼요 · 설정은 이 기기에 저장</span><span class="sp"></span>
+          <button class="btn ghost small" onclick="graphPreset('compact')">촘촘하게</button>
+          <button class="btn ghost small" onclick="graphPreset('wide')">넓게 펼치기</button>
+          <button class="btn ghost small" onclick="graphPreset('cluster')">클러스터 강조</button>
+          <button class="btn ghost small" onclick="graphPreset('default')">기본값</button>
+        </div>
+        <div class="graphctl-grid">
+          <label class="graphctl-item"><span>반발력</span><input type="range" id="gc-repel" min="200" max="9000" step="100" oninput="graphCfgInput('repel',this.value)"><output id="gc-repel-v"></output></label>
+          <label class="graphctl-item"><span>인력·링크 거리</span><input type="range" id="gc-link" min="40" max="260" step="5" oninput="graphCfgInput('link',this.value)"><output id="gc-link-v"></output></label>
+          <label class="graphctl-item"><span>중심 중력</span><input type="range" id="gc-gravity" min="0" max="0.02" step="0.0005" oninput="graphCfgInput('gravity',this.value)"><output id="gc-gravity-v"></output></label>
+          <label class="graphctl-item"><span>감쇠</span><input type="range" id="gc-damping" min="0.5" max="0.95" step="0.01" oninput="graphCfgInput('damping',this.value)"><output id="gc-damping-v"></output></label>
+          <label class="graphctl-item"><span>라벨</span><select id="gc-labels" onchange="graphCfgInput('labels',this.value)"><option value="auto">자동(줌 따라)</option><option value="important">중요 노드만</option><option value="all">전부 표시</option></select><output></output></label>
+        </div>
+      </div>
       <svg id="graph-svg"></svg>
       <div class="graphlegend">노드 클릭 = 일감/에이전트 열기, 파일은 다운로드 ·
         <span style="color:#8ab4f8">─ 부모/자식</span> ·
@@ -366,7 +390,7 @@ a.wiki.agent{color:#8ab4f8;border-bottom-color:#3a5f9e}
         <span style="color:#b3a8ff">─ 위키링크/언급</span> ·
         <span style="color:#7dd3a8">─ 첨부 파일</span> ·
         <span style="color:#5f6368">─ 담당</span><br>
-        🎯 목표 ◆ 에픽 ▣ 스토리 ▢ 태스크 🤖 에이전트 📎 파일 — 드래그로 이동, 휠/버튼으로 확대</div>
+        🎯 목표(가장 큼) ◆ 에픽 ▣ 스토리 ▢ 태스크(작음) 🤖 에이전트 📎 파일 — 드래그로 이동, 휠/버튼으로 확대하면 라벨이 더 보여요</div>
     </div>
   </section>
 
@@ -875,7 +899,47 @@ function drillInitFromHash(){
 
 /* ===== Graph view (lightweight force layout, no external lib) ===== */
 let graphData=null, graphScale=1, graphPan={x:0,y:0};
+const GRAPH_DEFAULTS={repel:2600,link:110,gravity:0.004,damping:0.82,labels:"auto",cluster:0};
+const GRAPH_PRESETS={
+  default:{...GRAPH_DEFAULTS},
+  compact:{repel:1100,link:68,gravity:0.011,damping:0.76,cluster:0},
+  wide:{repel:5600,link:175,gravity:0.0015,damping:0.87,cluster:0},
+  cluster:{repel:3400,link:92,gravity:0.006,damping:0.84,cluster:1}
+};
+let graphCfg={...GRAPH_DEFAULTS};
+try{const saved=JSON.parse(localStorage.getItem("gw-graph-cfg")||"null");
+  if(saved&&typeof saved==="object")graphCfg={...GRAPH_DEFAULTS,...saved};}catch(e){}
+function graphCfgSave(){try{localStorage.setItem("gw-graph-cfg",JSON.stringify(graphCfg))}catch(e){}}
+function graphCfgSyncUI(){
+  const set=(id,v)=>{const el=document.getElementById(id);if(el)el.value=v};
+  const out=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v};
+  set("gc-repel",graphCfg.repel);out("gc-repel-v",Math.round(graphCfg.repel));
+  set("gc-link",graphCfg.link);out("gc-link-v",Math.round(graphCfg.link)+"px");
+  set("gc-gravity",graphCfg.gravity);out("gc-gravity-v",(graphCfg.gravity*1000).toFixed(1));
+  set("gc-damping",graphCfg.damping);out("gc-damping-v",Number(graphCfg.damping).toFixed(2));
+  set("gc-labels",graphCfg.labels);
+}
+let graphLayoutRaf=0;
+function scheduleGraphLayout(iter){
+  if(graphLayoutRaf)cancelAnimationFrame(graphLayoutRaf);
+  graphLayoutRaf=requestAnimationFrame(()=>{graphLayoutRaf=0;
+    if(!graphData)return;runGraphLayout(iter||55,false);drawGraph(true);});
+}
+function graphCfgInput(key,val){
+  graphCfg[key]=(key==="labels")?val:parseFloat(val);
+  if(key!=="labels"&&key!=="cluster")graphCfg.cluster=graphCfg.cluster||0;
+  graphCfgSave();graphCfgSyncUI();
+  if(key==="labels"){drawGraph(true);return;}
+  scheduleGraphLayout(55);
+}
+function graphPreset(name){
+  const preset=GRAPH_PRESETS[name];if(!preset)return;
+  graphCfg={...graphCfg,...preset};
+  graphCfgSave();graphCfgSyncUI();
+  scheduleGraphLayout(170);
+}
 async function loadGraph(){
+  graphCfgSyncUI();
   const goalSel=document.getElementById("graph-goal"),
         agentSel=document.getElementById("graph-agent");
   const goals=state.jobs.filter(j=>j.kind==="goal"&&j.status!=="cancelled");
@@ -897,6 +961,51 @@ async function loadGraph(){
   }
 }
 function graphZoom(f){graphScale=Math.max(.3,Math.min(3,graphScale*f));drawGraph(true)}
+function runGraphLayout(iter,reset){
+  const svg=document.getElementById("graph-svg");
+  if(!svg||!graphData)return;
+  const W=svg.clientWidth||900, H=svg.clientHeight||560;
+  const nodes=graphData.nodes, edges=graphData.edges;
+  const cx=W/2, cy=H/2;
+  if(reset||!graphData._pos){
+    const pos={}, R=Math.max(120,Math.min(W,H)/2-70);
+    nodes.forEach((n,i)=>{
+      const a=2*Math.PI*i/Math.max(nodes.length,1);
+      const ring=n.type==="agent"?0.45:n.type==="file"?1.0:
+        n.kind==="goal"?0.25:n.kind==="epic"?0.55:0.82;
+      pos[n.id]={x:cx+R*ring*Math.cos(a),y:cy+R*ring*Math.sin(a),vx:0,vy:0};
+    });
+    graphData._pos=pos;
+  }
+  const pos=graphData._pos;
+  const springK={parent:0.02,blocked_by:0.01,wiki:0.008,attachment:0.012,assigned:0.006};
+  const restMul={parent:0.85,blocked_by:1.1,wiki:1.1,attachment:0.9,assigned:1.3};
+  for(let it=0;it<iter;it++){
+    for(let i=0;i<nodes.length;i++)for(let k=i+1;k<nodes.length;k++){
+      const a=pos[nodes[i].id],b=pos[nodes[k].id];if(!a||!b)continue;
+      let dx=a.x-b.x,dy=a.y-b.y;let d2=dx*dx+dy*dy;
+      if(d2<1){dx=(i-k)||1;dy=1;d2=dx*dx+dy*dy;}
+      const d=Math.sqrt(d2);
+      const f=Math.min(graphCfg.repel/d2,2.5);
+      a.vx+=dx/d*f;a.vy+=dy/d*f;b.vx-=dx/d*f;b.vy-=dy/d*f;
+    }
+    for(const e of edges){
+      const a=pos[e.source],b=pos[e.target];if(!a||!b)continue;
+      const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1;
+      let k=springK[e.kind]||0.008;
+      if(graphCfg.cluster&&e.kind==="parent")k*=2.4;
+      if(graphCfg.cluster&&e.kind==="assigned")k*=0.45;
+      const f=Math.max(-2,Math.min(2,(d-graphCfg.link*(restMul[e.kind]||1))*k));
+      a.vx+=dx/d*f;a.vy+=dy/d*f;b.vx-=dx/d*f;b.vy-=dy/d*f;
+    }
+    for(const n of nodes){const p=pos[n.id];if(!p)continue;
+      const g=graphCfg.gravity*(n.kind==="goal"?1.6:n.type==="agent"?1.2:1);
+      p.vx+=(cx-p.x)*g;p.vy+=(cy-p.y)*g;
+      p.x+=Math.max(-10,Math.min(10,p.vx));p.y+=Math.max(-10,Math.min(10,p.vy));
+      p.vx*=graphCfg.damping;p.vy*=graphCfg.damping;
+      p.x=Math.max(-90,Math.min(W+90,p.x));p.y=Math.max(-60,Math.min(H+60,p.y));}
+  }
+}
 function drawGraph(keepLayout){
   const svg=document.getElementById("graph-svg");
   if(!svg||!graphData)return;
@@ -904,41 +1013,27 @@ function drawGraph(keepLayout){
   const nodes=graphData.nodes, edges=graphData.edges;
   document.getElementById("graph-info").textContent=
     `노드 ${nodes.length} · 간선 ${edges.length}`;
-  if(!keepLayout||!graphData._pos){
-    const pos={};
-    const cx=W/2, cy=H/2, R=Math.max(120,Math.min(W,H)/2-70);
-    nodes.forEach((n,i)=>{
-      const a=2*Math.PI*i/Math.max(nodes.length,1);
-      const ring=n.type==="agent"?0.45:n.type==="file"?1.0:0.78;
-      pos[n.id]={x:cx+R*ring*Math.cos(a),y:cy+R*ring*Math.sin(a),vx:0,vy:0};
-    });
-    const byId={};nodes.forEach(n=>byId[n.id]=n);
-    for(let iter=0;iter<220;iter++){
-      for(let i=0;i<nodes.length;i++)for(let k=i+1;k<nodes.length;k++){
-        const a=pos[nodes[i].id],b=pos[nodes[k].id];
-        let dx=a.x-b.x,dy=a.y-b.y,d2=dx*dx+dy*dy||1;
-        const f=2600/d2;dx*=f;dy*=f;a.vx+=dx;a.vy+=dy;b.vx-=dx;b.vy-=dy;
-      }
-      for(const e of edges){
-        const a=pos[e.source],b=pos[e.target];if(!a||!b)continue;
-        const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1;
-        const f=(d-110)*0.012;a.vx+=dx/d*f;a.vy+=dy/d*f;b.vx-=dx/d*f;b.vy-=dy/d*f;
-      }
-      for(const n of nodes){const p=pos[n.id];
-        p.vx+=(cx-p.x)*0.004;p.vy+=(cy-p.y)*0.004;
-        p.x+=Math.max(-8,Math.min(8,p.vx));p.y+=Math.max(-8,Math.min(8,p.vy));
-        p.vx*=0.82;p.vy*=0.82;
-        p.x=Math.max(46,Math.min(W-46,p.x));p.y=Math.max(30,Math.min(H-30,p.y));}
-    }
-    graphData._pos=pos;
-  }
+  if(!keepLayout||!graphData._pos)runGraphLayout(220,true);
   const pos=graphData._pos;
   const edgeColor={parent:"#4285f4",blocked_by:"#ea4335",wiki:"#7c6cff",
                    attachment:"#34a853",assigned:"#3a4152"};
+  const edgeOpacity={parent:0.8,blocked_by:0.9,wiki:0.5,attachment:0.6,assigned:0.32};
+  const edgeWidth={parent:1.8,blocked_by:1.6,wiki:1.2,attachment:1.3,assigned:1};
   const nodeFill=n=>n.type==="agent"?"#2b3a55":n.type==="file"?"#1f4029":
     n.kind==="goal"?"#8a6d1a":n.kind==="epic"?"#5b4bc4":
     n.status==="done"?"#1f4029":n.status==="running"?"#1c4ed8":"#333a45";
-  const nodeR=n=>n.type==="agent"?13:n.kind==="goal"?15:n.kind==="epic"?12:n.type==="file"?8:10;
+  const nodeR=n=>n.kind==="goal"?16:n.kind==="epic"?13:n.type==="agent"?13:
+    n.kind==="story"?11:n.type==="file"?8:8.5;
+  const labelSize=n=>n.kind==="goal"?13:n.kind==="epic"||n.type==="agent"?12:
+    n.kind==="story"?11:10;
+  const important=n=>n.kind==="goal"||n.kind==="epic"||n.type==="agent";
+  const showLabel=n=>{
+    if(graphCfg.labels==="all")return true;
+    if(graphCfg.labels==="important")return important(n);
+    if(graphScale<0.72)return important(n);
+    if(graphScale<1.08)return important(n)||n.kind==="story";
+    return true;
+  };
   const short=t=>t.length>26?t.slice(0,25)+"…":t;
   const click=n=>n.type==="job"?`openJob(${n.job_id})`:
     n.type==="agent"?`openAgent('${n.agent_id}')`:
@@ -946,11 +1041,12 @@ function drawGraph(keepLayout){
   svg.setAttribute("viewBox",`0 0 ${W} ${H}`);
   svg.innerHTML=`<g transform="translate(${graphPan.x},${graphPan.y}) scale(${graphScale})">`+
     edges.map(e=>{const a=pos[e.source],b=pos[e.target];if(!a||!b)return "";
-      return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${edgeColor[e.kind]||"#3a4152"}" stroke-width="${e.kind==="assigned"?1:1.6}" ${e.kind==="blocked_by"?'stroke-dasharray="5 4"':""} opacity="0.75"/>`}).join("")+
-    nodes.map(n=>{const p=pos[n.id];
+      return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${edgeColor[e.kind]||"#3a4152"}" stroke-width="${edgeWidth[e.kind]||1.2}" ${e.kind==="blocked_by"?'stroke-dasharray="5 4"':""} opacity="${edgeOpacity[e.kind]??0.6}"/>`}).join("")+
+    nodes.map(n=>{const p=pos[n.id];if(!p)return "";
+      const label=showLabel(n)?`<text x="${p.x}" y="${p.y+nodeR(n)+13}" text-anchor="middle" font-size="${labelSize(n)}">${esc(short(n.label))}</text>`:"";
       return `<g class="gnode" onclick="${click(n)}"><title>${esc(n.label)}</title>
-        <circle cx="${p.x}" cy="${p.y}" r="${nodeR(n)}" fill="${nodeFill(n)}" stroke="#0d0f12" stroke-width="1.5"/>
-        <text x="${p.x}" y="${p.y+nodeR(n)+13}" text-anchor="middle">${esc(short(n.label))}</text></g>`}).join("")+
+        <circle cx="${p.x}" cy="${p.y}" r="${nodeR(n)}" fill="${nodeFill(n)}" stroke="${n.type==="agent"?"#8ab4f8":"#0d0f12"}" stroke-width="${important(n)?2:1.5}"/>
+        ${label}</g>`}).join("")+
     `</g>`;
   let drag=null;
   svg.onpointerdown=e=>{drag={x:e.clientX-graphPan.x,y:e.clientY-graphPan.y}};
@@ -959,6 +1055,7 @@ function drawGraph(keepLayout){
   svg.onpointerup=()=>drag=null;
   svg.onwheel=e=>{e.preventDefault();graphZoom(e.deltaY<0?1.1:0.9)};
 }
+graphCfgSyncUI();
 
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 /* ===== 시각화 블록: Mermaid + Excalidraw 인라인 렌더링 ===== */
