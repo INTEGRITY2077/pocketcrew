@@ -274,6 +274,16 @@ a.wiki.agent{color:#8ab4f8;border-bottom-color:#3a5f9e}
 .drill-row .sub{color:var(--muted);font-size:12px;margin-top:3px;line-height:1.6}
 .drill-kids{color:var(--muted);font-size:12px}
 @media(max-width:640px){#drill-modal{padding:8px}#drill-modal .box{padding:14px;max-height:94vh}}
+.cmd-panel{border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:14px;background:var(--panel2)}
+.cmd-panel h3{margin:0 0 10px}
+.cmd-modes{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.cmd-modes .btn.active{outline:2px solid var(--accent);outline-offset:1px}
+.cmd-panel textarea,.cmd-panel input,.cmd-panel select{width:100%;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:9px 11px;font-size:14px;margin-bottom:8px}
+.cmd-offline{color:#e8b34b;font-size:12.5px;margin-bottom:10px;line-height:1.6}
+.cmd-result{font-size:13px;margin-top:8px;line-height:1.6}
+.cmd-result a{color:var(--accent);cursor:pointer;text-decoration:underline}
+@media(max-width:640px){.cmd-panel{padding:12px}.cmd-modes .btn{flex:1}}
+
 </style>
 </head>
 <body>
@@ -623,6 +633,89 @@ function statusDrillHtml(e){
       </div>`}).join("")
       :'<div class="empty">해당하는 에이전트가 없어요</div>')+"</div>";
 }
+
+/* ===== 에이전트 바로 명령 패널 ===== */
+function cmdParentOptions(kind){
+  const want=kind==="story"?"epic":"story";
+  const list=state.jobs.filter(j=>j.kind===want&&j.status!=="cancelled"&&j.status!=="done");
+  return list.length
+    ? list.map(j=>`<option value="${j.id}">#${j.id} ${esc(j.title)}</option>`).join("")
+    : '<option value="">상위 일감이 없어요</option>';
+}
+function cmdPanelHtml(a){
+  const id=esc(a.id);
+  return `<div class="cmd-panel" id="cmd-panel">
+    <h3>📣 ${esc(a.name)}에게 바로 명령하기</h3>
+    ${a.online?"":'<div class="cmd-offline">⚪ 지금 오프라인이에요. 명령은 저장되고, 다음 접속 때 전달됩니다.</div>'}
+    <div class="cmd-modes">
+      <button class="btn small active" id="cmd-mode-msg" onclick="cmdMode('msg')">💬 협업방 메시지로 지시</button>
+      <button class="btn small ghost" id="cmd-mode-job" onclick="cmdMode('job')">📋 새 일감으로 배정</button>
+    </div>
+    <div id="cmd-msg-form">
+      <textarea id="cmd-msg-body" rows="3" placeholder="${esc(a.name)}에게 지시할 내용을 적어주세요"></textarea>
+      <button class="btn" onclick="cmdSendMsg('${id}')">명령 보내기</button>
+    </div>
+    <div id="cmd-job-form" class="hidden">
+      <input id="cmd-job-title" placeholder="일감 제목 — 무엇을 맡길까요?">
+      <textarea id="cmd-job-body" rows="3" placeholder="내용: 조건, 기한, 배경"></textarea>
+      <div class="row">
+        <div class="field"><label>종류</label><select id="cmd-job-kind" onchange="cmdKindChange()">
+          <option value="task">태스크 L3</option><option value="story">스토리 L2</option></select></div>
+        <div class="field"><label>상위 일감</label><select id="cmd-job-parent">${cmdParentOptions("task")}</select></div>
+      </div>
+      <input id="cmd-job-acceptance" class="hidden" placeholder="완료 기준 (스토리 필수) — 무엇이 되면 완료인가요?">
+      <button class="btn" onclick="cmdCreateJob('${id}')">일감 배정하기</button>
+    </div>
+    <div class="cmd-result" id="cmd-result"></div>
+  </div>`;
+}
+function cmdMode(m){
+  document.getElementById("cmd-msg-form").classList.toggle("hidden",m!=="msg");
+  document.getElementById("cmd-job-form").classList.toggle("hidden",m!=="job");
+  document.getElementById("cmd-mode-msg").classList.toggle("active",m==="msg");
+  document.getElementById("cmd-mode-job").classList.toggle("active",m==="job");
+  document.getElementById("cmd-mode-msg").classList.toggle("ghost",m!=="msg");
+  document.getElementById("cmd-mode-job").classList.toggle("ghost",m!=="job");
+}
+function cmdKindChange(){
+  const kind=document.getElementById("cmd-job-kind").value;
+  document.getElementById("cmd-job-parent").innerHTML=cmdParentOptions(kind);
+  document.getElementById("cmd-job-acceptance").classList.toggle("hidden",kind!=="story");
+}
+function cmdFeedback(html){
+  const el=document.getElementById("cmd-result");
+  if(el)el.innerHTML=html;
+}
+async function cmdSendMsg(id){
+  const body=document.getElementById("cmd-msg-body").value.trim();
+  if(!body){cmdFeedback("⚠️ 지시 내용을 입력해 주세요.");return;}
+  try{
+    const r=await api("/collab/messages","POST",{to_agent:id,body});
+    document.getElementById("cmd-msg-body").value="";
+    cmdFeedback(`✅ 협업방으로 명령을 보냈어요 (메시지 #${r.id}). 활동 기록에서 확인할 수 있어요.`);
+    refresh();
+  }catch(e){cmdFeedback("❌ 전송 실패: "+esc(e.message));}
+}
+async function cmdCreateJob(id){
+  const title=document.getElementById("cmd-job-title").value.trim();
+  const kind=document.getElementById("cmd-job-kind").value;
+  const parent=document.getElementById("cmd-job-parent").value;
+  const acceptance=document.getElementById("cmd-job-acceptance").value.trim();
+  if(!title){cmdFeedback("⚠️ 일감 제목을 입력해 주세요.");return;}
+  if(!parent){cmdFeedback("⚠️ 상위 일감을 선택해 주세요. (계층: 목표›에픽›스토리›태스크)");return;}
+  if(kind==="story"&&!acceptance){cmdFeedback("⚠️ 스토리는 완료 기준이 필수예요.");return;}
+  const payload={to_agent:id,title,kind,parent_id:parseInt(parent),
+    body:document.getElementById("cmd-job-body").value,
+    acceptance:acceptance||null};
+  try{
+    const r=await api("/jobs","POST",payload);
+    cmdFeedback(`✅ 일감 <a onclick="openJob(${r.job.id})">#${r.job.id} ${esc(r.job.title)}</a> 배정 완료. 클릭하면 상세를 볼 수 있어요.`);
+    document.getElementById("cmd-job-title").value="";
+    document.getElementById("cmd-job-body").value="";
+    refresh();
+  }catch(e){cmdFeedback("❌ 배정 실패: "+esc(e.message));}
+}
+
 async function agentDrillHtml(id){
   const d=await api("/agents/"+encodeURIComponent(id)+"/tasks");
   const a=d.agent, st=agentState(a);
@@ -640,6 +733,7 @@ async function agentDrillHtml(id){
         <div class="sub" style="color:var(--muted);font-size:12.5px;margin-top:4px;line-height:1.6">
           ${esc(a.role||a.id)}${a.department?" · "+esc(a.department):""}${a.tf?" · 👥 "+esc(a.tf):""}<br>
           ${a.online?"🟢 온라인":"⚪ 오프라인"} · ${relTime(a.last_seen)}${a.last_seen?" ("+esc(a.last_seen)+")":""}</div></div></div>
+    ${cmdPanelHtml(a)}
     ${sec("🔵 실행 중인 업무",running,"지금 실행 중인 업무가 없어요")}
     ${sec("⏳ 대기 중 업무",pending,"대기 중인 업무가 없어요")}
     ${blocked.length?sec("⛔ 막힘·오류",blocked,""):''}
