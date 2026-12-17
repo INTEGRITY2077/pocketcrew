@@ -212,9 +212,18 @@ def init_db():
                          ("kind", "TEXT NOT NULL DEFAULT 'task'"),
                          ("sprint", "TEXT"), ("points", "INTEGER"),
                          ("acceptance", "TEXT"), ("blocked_by", "TEXT"),
-                         ("tf", "TEXT"), ("due_date", "TEXT")):
+                         ("tf", "TEXT"), ("due_date", "TEXT"),
+                         ("source_job_id", "INTEGER")):
             if col not in job_cols:
                 conn.execute(f"ALTER TABLE jobs ADD COLUMN {col} {ddl}")
+        # Backfill follow-up -> source links for pre-existing jobs.
+        for r in conn.execute(
+                "SELECT id,title,idempotency_key FROM jobs"
+                " WHERE source_job_id IS NULL").fetchall():
+            ref = _source_ref({"title": r[1], "idempotency_key": r[2]})
+            if ref and ref != r[0]:
+                conn.execute("UPDATE jobs SET source_job_id=? WHERE id=?",
+                             (ref, r[0]))
         cols = {r[1] for r in conn.execute("PRAGMA table_info(agents)")}
         if "can_work" not in cols:
             conn.execute("ALTER TABLE agents ADD COLUMN"
@@ -391,6 +400,20 @@ def spawn_feedback_task(job, author, kind, message, assignee=None):
     parent_id = job["parent_id"] if jk == "task" else job["id"]
     if parent_id is None:
         return None
+    existing = find_open_followup(
+        job["id"], ("[피드백 반영]", "[이어받기]"), assignee=assignee)
+    if existing:
+        # Same source + assignee already has an open follow-up: stack
+        # the new feedback onto it instead of piling up another job.
+        post_message(author, assignee,
+                     f"일감 #{job['id']} [{kind}] 추가 피드백: {message}\n"
+                     f"기존 후속 일감 #{existing['id']}에 합쳐서 처리해줘.",
+                     existing["id"])
+        notify_agent(assignee,
+                     f"[게이트웨이] 일감 #{job['id']}에 추가 피드백이 "
+                     f"달렸어: {message[:200]} 기존 후속 일감 "
+                     f"#{existing['id']}에서 함께 처리해줘.")
+        return existing["id"]
     import hashlib
     key = "fb-" + hashlib.sha1(
         f"{job['id']}:{kind}:{assignee}:{message}".encode()).hexdigest()[:16]
@@ -400,8 +423,8 @@ def spawn_feedback_task(job, author, kind, message, assignee=None):
             cur = conn.execute(
                 "INSERT INTO jobs(from_agent,to_agent,title,body,status,"
                 "idempotency_key,created_at,updated_at,parent_id,kind,sprint,"
-                "points,acceptance,tf,due_date)"
-                " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "points,acceptance,tf,due_date,source_job_id)"
+                " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (author, assignee,
                  f"[{'이어받기' if takeover else '피드백 반영'}] #{job['id']} {job['title'][:80]} 쪼개기·분업 세팅",
                  (f"원래 담당({job['to_agent']}) 대신 이어받아 처리해줘.\n\n"
@@ -409,7 +432,7 @@ def spawn_feedback_task(job, author, kind, message, assignee=None):
                  + feedback_harness_body(job, kind, message), "pending",
                  key, ts, ts, parent_id, child_kind, "이번 스프린트", 2,
                  "하위 구조·분업·마감·검수기준이 등록되고 요약이 회신됨",
-                 job.get("tf"), job.get("due_date")))
+                 job.get("tf"), job.get("due_date"), job["id"]))
             new_id = cur.lastrowid
     except Exception:
         return None
@@ -471,6 +494,11 @@ HARNESS_RULES = [
     ("stale", "오래 방치된 일감 자동 에스컬레이션",
      "대기 48시간·진행 무소식 48시간이면 담당 재알림, 7일이 넘으면 "
      "코디네이터와 주인에게도 알려요."),
+    ("dedupe", "일감 중복 방지",
+     "같은 부모 아래 비슷한 제목의 열린 일감이 있으면 생성을 막고 "
+     "후보를 알려줘요(force로 우회). 피드백·이어받기·검수 후속 "
+     "일감은 원본과 연결되고, 같은 대상 검수는 하나만 유지돼요. "
+     "중복 후보 쌍은 병목 카드에서 한 번 눌러 병합할 수 있어요."),
     ("open_blocks", "오래 열린 결정·블로커 자동 재알림",
      "결정·블로커가 24시간 넘게 열려 있으면 매일 재알림이 가요. "
      "결정은 주인에게, 블로커는 담당에게 가요."),
@@ -590,6 +618,10 @@ def spawn_auto_split(job):
     assignee = job["to_agent"]
     if not agent_can_work(assignee):
         return None
+    existing = find_open_followup(
+        job["id"], ("[자동 쪼개기]", "[피드백 반영]", "[이어받기]"))
+    if existing:
+        return existing["id"]
     coord = coordinator_id()
     author = coord if coord and coord != assignee else "owner"
     ts = now_iso()
@@ -598,8 +630,8 @@ def spawn_auto_split(job):
             cur = conn.execute(
                 "INSERT INTO jobs(from_agent,to_agent,title,body,status,"
                 "idempotency_key,created_at,updated_at,parent_id,kind,"
-                "sprint,points,acceptance,tf,due_date)"
-                " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "sprint,points,acceptance,tf,due_date,source_job_id)"
+                " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (author, assignee,
                  f"[자동 쪼개기] #{job['id']} {job['title'][:80]} "
                  "하위 구조 세팅",
@@ -614,7 +646,7 @@ def spawn_auto_split(job):
                  job["id"], CHILD_KIND[job["kind"]],
                  job.get("sprint") or "이번 스프린트", 2,
                  "하위 구조·분업·마감·검수기준이 등록되고 요약이 회신됨",
-                 job.get("tf"), job.get("due_date")))
+                 job.get("tf"), job.get("due_date"), job["id"]))
             new_id = cur.lastrowid
     except sqlite3.IntegrityError:
         return None
@@ -625,12 +657,169 @@ def spawn_auto_split(job):
     return new_id
 
 
+REVIEW_TITLE_MARKERS = ("[자동 검수]", "[재검수]", "[검수]", "[독립 검수]",
+                        "독립 검수", "검수 일감")
+
+
+def is_review_job(job):
+    """A review job must never spawn another review of itself."""
+    title = job.get("title") or ""
+    key = job.get("idempotency_key") or ""
+    return (key.startswith("auto-review:")
+            or any(m in title for m in REVIEW_TITLE_MARKERS)
+            or title.startswith("[자동 검수]"))
+
+
+
+# -- dedupe: similar titles, followup links, review reuse ----------------
+# Overlapping work piles up as feedback/takeover/review follow-ups next to
+# the original job. These helpers keep one canonical job per piece of
+# work: similar-title creation is blocked (409 + candidates, force to
+# override), follow-ups carry source_job_id, one open review per target,
+# and duplicate pairs surface in insights for a one-click merge.
+
+OPEN_STATUSES = ("pending_approval", "pending", "claimed", "running")
+FOLLOWUP_PREFIXES = ("[피드백 반영]", "[이어받기]",
+                     "[자동 쪼개기]", "[자동 검수]")
+
+
+def _norm_title(title):
+    t = re.sub(r"#\d+", " ", title or "")
+    t = re.sub(r"[^0-9a-zA-Z가-힣]+", " ", t.lower())
+    return " ".join(t.split())
+
+
+def title_similarity(a, b):
+    na, nb = _norm_title(a), _norm_title(b)
+    if not na or not nb:
+        return 0.0
+    if na == nb:
+        return 1.0
+    import difflib
+    ratio = difflib.SequenceMatcher(
+        None, na.replace(" ", ""), nb.replace(" ", "")).ratio()
+    ta, tb = set(na.split()), set(nb.split())
+    jac = len(ta & tb) / len(ta | tb) if (ta | tb) else 0.0
+    sim = max(ratio, jac)
+    # Series jobs (주간 리뷰 1주차/2주차, dates) differ only by numbers:
+    # that is a schedule, not a duplicate.
+    nums_a = {t for t in ta if any(c.isdigit() for c in t)}
+    nums_b = {t for t in tb if any(c.isdigit() for c in t)}
+    if nums_a and nums_b and nums_a != nums_b:
+        sim = min(sim, 0.84)
+    return sim
+
+
+def duplicate_candidates(title, parent_id, jobs=None, exclude_id=None,
+                         threshold=0.85):
+    """Open jobs under the same parent with a very similar title."""
+    if jobs is None:
+        with db() as conn:
+            jobs = [row_dict(r) for r in conn.execute("SELECT * FROM jobs")]
+    out = []
+    for j in jobs:
+        if j["status"] not in OPEN_STATUSES:
+            continue
+        if exclude_id and j["id"] == exclude_id:
+            continue
+        if (j.get("parent_id") or None) != (parent_id or None):
+            continue
+        sim = title_similarity(title, j["title"])
+        if sim >= threshold:
+            out.append({"id": j["id"], "title": j["title"],
+                        "status": j["status"], "to_agent": j["to_agent"],
+                        "kind": j.get("kind"),
+                        "similarity": round(sim, 3)})
+    return sorted(out, key=lambda x: -x["similarity"])
+
+
+def _source_ref(job):
+    """The original job a follow-up belongs to, if any."""
+    if job.get("source_job_id"):
+        return int(job["source_job_id"])
+    key = job.get("idempotency_key") or ""
+    m = re.match(r"auto-(?:split|review):(\d+)$", key)
+    if m:
+        return int(m.group(1))
+    m = re.match(r"\[(?:피드백 반영|이어받기|자동 쪼개기|자동 검수|"
+                 r"검수|재검수|독립 검수)\] #(\d+)\b",
+                 job.get("title") or "")
+    return int(m.group(1)) if m else None
+
+
+def find_open_review(target_id, jobs=None):
+    """One open review per target job; returns the existing one."""
+    if jobs is None:
+        with db() as conn:
+            jobs = [row_dict(r) for r in conn.execute("SELECT * FROM jobs")]
+    for j in jobs:
+        if j["status"] not in OPEN_STATUSES or not is_review_job(j):
+            continue
+        if _source_ref(j) == target_id or (
+                "검수" in (j["title"] or "")
+                and f"#{target_id}" in (j["title"] or "")):
+            return j
+    return None
+
+
+def find_open_followup(source_id, prefixes, assignee=None, jobs=None):
+    if jobs is None:
+        with db() as conn:
+            jobs = [row_dict(r) for r in conn.execute("SELECT * FROM jobs")]
+    for j in jobs:
+        if j["status"] not in OPEN_STATUSES:
+            continue
+        if assignee and j["to_agent"] != assignee:
+            continue
+        if (j["title"] or "").startswith(prefixes) \
+                and _source_ref(j) == source_id:
+            return j
+    return None
+
+
+def duplicate_pairs(jobs, dismissed=frozenset(), threshold=0.85, cap=20):
+    """Similar-title open pairs under one parent, for merge suggestions.
+    A follow-up vs its own source is not a duplicate."""
+    live = [j for j in jobs if j["status"] in OPEN_STATUSES]
+    by_parent = {}
+    for j in live:
+        by_parent.setdefault(j.get("parent_id"), []).append(j)
+    pairs = []
+    for group in by_parent.values():
+        group = sorted(group, key=lambda x: x["id"])
+        for i, a in enumerate(group):
+            for b in group[i + 1:]:
+                if f"{a['id']}:{b['id']}" in dismissed:
+                    continue
+                if _source_ref(a) == b["id"] or _source_ref(b) == a["id"]:
+                    continue
+                # follow-up/review titles mirror the source title; only
+                # compare like with like (review vs review, plain vs plain)
+                if is_review_job(a) != is_review_job(b):
+                    continue
+                fa = (a["title"] or "").startswith(FOLLOWUP_PREFIXES)
+                fb = (b["title"] or "").startswith(FOLLOWUP_PREFIXES)
+                if fa != fb:
+                    continue
+                sim = title_similarity(a["title"], b["title"])
+                if is_review_job(a) and is_review_job(b) \
+                        and _source_ref(a) \
+                        and _source_ref(a) == _source_ref(b):
+                    sim = max(sim, 0.95)  # two reviews, one target
+                if sim >= threshold:
+                    pairs.append({"keep": a, "dup": b,
+                                  "similarity": round(sim, 3)})
+    pairs.sort(key=lambda p: -p["similarity"])
+    return pairs[:cap]
+
 def spawn_auto_review(job, completer):
     """Story done -> independent review job (never the maker)."""
     if not harness_config()["rules"]["auto_review"]:
         return None
     if (job.get("kind") or "task") != "story" or completer == "owner":
         return None
+    if is_review_job(job):
+        return None  # 검수 일감 자체는 다시 검수하지 않는다 (연쇄 차단)
     with db() as conn:
         jobs = [row_dict(r) for r in conn.execute("SELECT * FROM jobs")]
         agents = [row_dict(r) for r in conn.execute("SELECT * FROM agents")]
@@ -678,8 +867,9 @@ def spawn_auto_review(job, completer):
             cur = conn.execute(
                 "INSERT INTO jobs(from_agent,to_agent,title,body,status,"
                 "idempotency_key,created_at,updated_at,parent_id,kind,"
-                "sprint,points,acceptance,tf,due_date,blocked_by)"
-                " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "sprint,points,acceptance,tf,due_date,blocked_by,"
+                "source_job_id)"
+                " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 ("owner", reviewer,
                  f"[자동 검수] #{job['id']} {job['title'][:80]}",
                  f"스토리 #{job['id']}가 완료됐어. 만든 사람과 다른 "
@@ -692,7 +882,8 @@ def spawn_auto_review(job, completer):
                  job.get("parent_id"), "story",
                  job.get("sprint") or "이번 스프린트", 2,
                  "독립 검수 판정(통과/수정 요청)이 블록으로 회신됨",
-                 job.get("tf"), due, json.dumps([job["id"]])))
+                 job.get("tf"), due, json.dumps([job["id"]]),
+                 job["id"]))
             new_id = cur.lastrowid
     except sqlite3.IntegrityError:
         return None
@@ -1181,6 +1372,46 @@ def compute_insights():
                 suggested_agent=(suggested if suggested != a["id"]
                                  else None),
                 agent_status=a.get("status"), online=online)
+    # duplicate candidates + orphan follow-ups (dedupe harness)
+    dup_count = orphan_count = 0
+    if harness_config()["rules"].get("dedupe", True):
+        try:
+            with db() as conn:
+                dismissed = {r[0][len("dup-dismiss:"):] for r in conn.execute(
+                    "SELECT key FROM automation_events"
+                    " WHERE key LIKE 'dup-dismiss:%'")}
+        except sqlite3.Error:
+            dismissed = set()
+        for p in duplicate_pairs(jobs, dismissed):
+            dup_count += 1
+            keep, dup = p["keep"], p["dup"]
+            add("duplicate_candidate", 3,
+                f"👯 겹치는 일감 후보: #{keep['id']}와 #{dup['id']}",
+                f"#{keep['id']} {keep['title']} / #{dup['id']} "
+                f"{dup['title']} — 제목 유사도 "
+                f"{int(p['similarity'] * 100)}%예요.",
+                "같은 일이면 병합해서 하나로 합치고, 다른 일이면 "
+                "둘 다 유지로 표시해 주세요. 자동 병합은 안 해요.",
+                job_id=dup["id"], agent=dup["to_agent"],
+                duplicate_of=keep["id"], similarity=p["similarity"])
+        for j in live:
+            if not (j["title"] or "").startswith(FOLLOWUP_PREFIXES):
+                continue
+            ref = _source_ref(j)
+            source = by_id.get(ref) if ref else None
+            if not source or source["status"] not in ("done", "cancelled"):
+                continue
+            if source["status"] == "done" \
+                    and (j["title"] or "").startswith("[자동 검수]"):
+                continue  # review after completion is the intended flow
+            orphan_count += 1
+            add("orphan_followup", 3,
+                f"🧹 원본이 끝난 후속 일감: {j['title'][:70]}",
+                f"#{j['id']}의 원본 #{ref} {source['title']}는 이미 "
+                f"{'완료' if source['status'] == 'done' else '취소'}됐어요.",
+                "더 필요 없으면 후속 일감을 취소해 주세요. "
+                "자동으로는 안 지워요.",
+                job_id=j["id"], agent=j["to_agent"], source_job_id=ref)
     bottlenecks.sort(key=lambda b: (-b["severity"], b["job_id"] or 0))
 
     # Comment feed per bottleneck: owner instructions, follow-up jobs,
@@ -1385,6 +1616,8 @@ def compute_insights():
             "review_waiting": len(review_waiting),
             "unsplit_stories": len(unsplit),
             "offline_agents": offline_agents,
+            "duplicate_candidates": dup_count,
+            "orphan_followups": orphan_count,
             "done_7d": done_7d,
         },
         "bottlenecks": bottlenecks,
@@ -2242,7 +2475,7 @@ class Handler(BaseHTTPRequestHandler):
                     rows = [row_dict(r) for r in conn.execute(
                         "SELECT * FROM pairings WHERE status IN"
                         " ('pending','pending_owner') AND created_at>?"
-                        " ORDER BY created_at", (time.time() - 600,))]
+                        " ORDER BY created_at", (time.time() - self.PAIR_TTL,))]
                     known = {r[0] for r in conn.execute(
                         "SELECT id FROM agents")}
                 return self.send_json(200, {"pending": [{
@@ -2250,7 +2483,7 @@ class Handler(BaseHTTPRequestHandler):
                     "name": r.get("agent_name"), "status": r["status"],
                     "existing": r.get("agent_id") in known,
                     "created_at": r["created_at"],
-                    "expires_in": max(0, int(r["created_at"] + 600
+                    "expires_in": max(0, int(r["created_at"] + self.PAIR_TTL
                                              - time.time())),
                 } for r in rows]})
             if path == "/collab/messages":
@@ -2379,6 +2612,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.planning_start(agent, body)
             if path == "/jobs":
                 return self.create_job(agent, body)
+            if path.startswith("/jobs/") and path.endswith("/merge"):
+                return self.merge_job(agent, int(path.split("/")[2]), body)
+            if path.startswith("/jobs/") \
+                    and path.endswith("/duplicate-dismiss"):
+                return self.dismiss_duplicate(
+                    agent, int(path.split("/")[2]), body)
             if path.startswith("/jobs/"):
                 parts = path.split("/")
                 return self.job_action(agent, int(parts[2]), parts[3], body)
@@ -2395,6 +2634,7 @@ class Handler(BaseHTTPRequestHandler):
     # in the inbox -> agent registered (first time) or token rotated
     # (returning name), dedicated token delivered exactly once. Nothing
     # is issued before owner approval.
+    PAIR_TTL = 3600  # pairing request lifetime (60 min)
     _pair_starts = {}  # ip -> [timestamps], pairing attempt limit
 
     def pair_start(self, body=None):
@@ -2437,7 +2677,7 @@ class Handler(BaseHTTPRequestHandler):
         code = f"{secrets.randbelow(1_000_000):06d}"
         with _lock, db() as conn:
             conn.execute("DELETE FROM pairings WHERE created_at<?"
-                         " AND status!='approved'", (now - 600,))
+                         " AND status!='approved'", (now - self.PAIR_TTL,))
             # One live request per agent: a retry replaces the old card.
             conn.execute("DELETE FROM pairings WHERE agent_id=?"
                          " AND status IN ('pending','pending_owner')",
@@ -2453,7 +2693,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_json(201, {"pair_id": pair_id, "code": code,
                                     "agent_id": agent_id, "name": name,
                                     "existing": existing,
-                                    "expires_in": 600})
+                                    "expires_in": self.PAIR_TTL})
 
     def pair_status(self, qs):
         pair_id = qs.get("pair_id", [""])[0]
@@ -2469,7 +2709,7 @@ class Handler(BaseHTTPRequestHandler):
                     conn.execute("DELETE FROM pairings WHERE id=?",
                                  (pair_id,))
                 return self.send_json(404, {"error": "pairing expired"})
-        elif row["created_at"] < now - 600:
+        elif row["created_at"] < now - self.PAIR_TTL:
             return self.send_json(404, {"error": "pairing expired"})
         if row["status"] != "approved":
             return self.send_json(200, {"status": row["status"],
@@ -2526,7 +2766,7 @@ class Handler(BaseHTTPRequestHandler):
             row = row_dict(conn.execute(
                 "SELECT * FROM pairings WHERE code=? AND"
                 " status IN ('pending','pending_owner')"
-                " AND created_at>?", (code, time.time() - 600)).fetchone())
+                " AND created_at>?", (code, time.time() - self.PAIR_TTL)).fetchone())
             if row is None:
                 return self.send_json(404, {"error": "no pending pairing"})
             conn.execute(
@@ -2543,7 +2783,7 @@ class Handler(BaseHTTPRequestHandler):
             row = row_dict(conn.execute(
                 "SELECT * FROM pairings WHERE code=? AND"
                 " status IN ('pending','pending_owner')"
-                " AND created_at>?", (code, time.time() - 600)).fetchone())
+                " AND created_at>?", (code, time.time() - self.PAIR_TTL)).fetchone())
             if row is None:
                 return self.send_json(404, {"error": "no pending pairing"})
             conn.execute(
@@ -2936,6 +3176,79 @@ class Handler(BaseHTTPRequestHandler):
                                     "planning_epic_id": epic_id,
                                     "coordinator": coordinator})
 
+    def merge_job(self, agent, job_id, body):
+        """Merge an open duplicate into the canonical job: move its
+        updates/messages/children/references, then cancel it with a
+        record. Owner/coordinator only; never automatic."""
+        if agent not in ("owner", coordinator_id()):
+            return self.send_json(403, {"error": "owner/coordinator only"})
+        keep_id = body.get("into_id") or body.get("keep_id")
+        job, keep = get_job(job_id), get_job(int(keep_id)) if keep_id else None
+        if job is None or keep is None or keep["id"] == job_id:
+            return self.send_json(400, {"error": "invalid merge target"})
+        if job["status"] not in OPEN_STATUSES:
+            return self.send_json(409, {"error":
+                f"status is {job['status']}; only open jobs merge"})
+        if keep["status"] == "cancelled":
+            return self.send_json(409, {"error": "keep job is cancelled"})
+        ts = now_iso()
+        with _lock, db() as conn:
+            moved_updates = conn.execute(
+                "UPDATE job_updates SET job_id=? WHERE job_id=?",
+                (keep["id"], job_id)).rowcount
+            moved_msgs = conn.execute(
+                "UPDATE messages SET job_id=? WHERE job_id=?",
+                (keep["id"], job_id)).rowcount
+            moved_children = conn.execute(
+                "UPDATE jobs SET parent_id=? WHERE parent_id=?",
+                (keep["id"], job_id)).rowcount
+            conn.execute(
+                "UPDATE jobs SET source_job_id=? WHERE source_job_id=?",
+                (keep["id"], job_id))
+            for r in conn.execute(
+                    "SELECT id,blocked_by FROM jobs"
+                    " WHERE blocked_by IS NOT NULL").fetchall():
+                try:
+                    blocked = [int(x) for x in json.loads(r[1])]
+                except (ValueError, TypeError):
+                    continue
+                if job_id in blocked:
+                    blocked = sorted({keep["id"] if x == job_id else x
+                                      for x in blocked} - {r[0]})
+                    conn.execute(
+                        "UPDATE jobs SET blocked_by=? WHERE id=?",
+                        (json.dumps(blocked) if blocked else None, r[0]))
+            conn.execute(
+                "UPDATE jobs SET status='cancelled',finished_at=?,"
+                "updated_at=?,result=? WHERE id=?",
+                (ts, ts, f"중복 병합: #{keep['id']}로 합쳐졌어요.", job_id))
+            conn.execute(
+                "INSERT INTO job_updates(job_id,agent,type,title,body,"
+                "status,created_at) VALUES(?,?,?,?,?,?,?)",
+                (keep["id"], agent, "output", "👯 중복 일감 병합",
+                 f"#{job_id} {job['title']}를 이 일감으로 병합했어요. "
+                 f"실행블록 {moved_updates}건, 메시지 {moved_msgs}건, "
+                 f"하위 일감 {moved_children}건이 옮겨졌어요.",
+                 "open", ts))
+        post_message(agent, keep["to_agent"],
+                     f"👯 중복 병합: #{job_id} {job['title']}가 "
+                     f"#{keep['id']}로 합쳐졌어요.", keep["id"])
+        return self.send_json(200, {"ok": True, "merged_id": job_id,
+                                    "into_id": keep["id"],
+                                    "moved_updates": moved_updates,
+                                    "moved_messages": moved_msgs,
+                                    "moved_children": moved_children})
+
+    def dismiss_duplicate(self, agent, job_id, body):
+        if agent not in ("owner", coordinator_id()):
+            return self.send_json(403, {"error": "owner/coordinator only"})
+        other = body.get("other_id") or body.get("duplicate_of")
+        if not other or int(other) == job_id:
+            return self.send_json(400, {"error": "other_id required"})
+        lo, hi = sorted((job_id, int(other)))
+        _claim_event(f"dup-dismiss:{lo}:{hi}")
+        return self.send_json(200, {"ok": True, "kept_both": [lo, hi]})
+
     def create_job(self, agent, body):
         to_agent = body.get("to_agent")
         title = str(body.get("title", "")).strip()
@@ -2966,6 +3279,41 @@ class Handler(BaseHTTPRequestHandler):
         if not level_ok(kind, parent):
             return self.send_json(400, {"error":
                 "level mismatch: goal(L0) > epic(L1) > story(L2) > task(L3)"})
+        source_id = body.get("source_job_id")
+        source_id = int(source_id) if source_id else _source_ref(
+            {"title": title,
+             "idempotency_key": body.get("idempotency_key")})
+        if harness_config()["rules"].get("dedupe", True) \
+                and not body.get("force"):
+            if is_review_job({"title": title,
+                              "idempotency_key":
+                              body.get("idempotency_key")}) and source_id:
+                existing = find_open_review(source_id)
+                if existing:
+                    return self.send_json(200, {
+                        "job": existing, "deduplicated": True,
+                        "reused_review": True})
+            idem_existing = None
+            if body.get("idempotency_key"):
+                with db() as conn:
+                    idem_existing = conn.execute(
+                        "SELECT id FROM jobs WHERE from_agent=?"
+                        " AND idempotency_key=?",
+                        (agent, body.get("idempotency_key"))).fetchone()
+            if not idem_existing and not title.startswith(
+                    FOLLOWUP_PREFIXES) and not is_review_job(
+                    {"title": title,
+                     "idempotency_key": body.get("idempotency_key")}):
+                # follow-up/review titles intentionally mirror the
+                # source title; they are deduped by source link instead
+                cands = duplicate_candidates(
+                    title, int(parent_id) if parent_id is not None else None)
+                if cands:
+                    return self.send_json(409, {
+                        "error": "비슷한 제목의 열린 일감이 이미 있어요. "
+                                 "기존 일감을 쓰거나 force:true로 "
+                                 "그래도 만들어 주세요.",
+                        "duplicate_candidates": cands})
         blocked = body.get("blocked_by") or []
         if isinstance(blocked, str):
             blocked = [int(x) for x in blocked.replace(",", " ").split()
@@ -2996,8 +3344,9 @@ class Handler(BaseHTTPRequestHandler):
                 cur = conn.execute(
                     "INSERT INTO jobs(from_agent,to_agent,title,body,status,"
                     "priority,requires_approval,idempotency_key,created_at,updated_at,"
-                    "parent_id,kind,sprint,points,acceptance,blocked_by,tf,due_date)"
-                    " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "parent_id,kind,sprint,points,acceptance,blocked_by,tf,due_date,"
+                    "source_job_id)"
+                    " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (agent, to_agent, title[:300], str(body.get("body", ""))[:20000],
                      status, int(body.get("priority", 0)), requires,
                      body.get("idempotency_key"), ts, ts,
@@ -3008,7 +3357,7 @@ class Handler(BaseHTTPRequestHandler):
                      json.dumps([int(x) for x in blocked]) if blocked else None,
                      str(body["tf"])[:60] if body.get("tf") else
                      (parent.get("tf") if parent else None),
-                     due_val))
+                     due_val, source_id))
                 job_id = cur.lastrowid
         except sqlite3.IntegrityError:
             with db() as conn:
@@ -3033,9 +3382,14 @@ class Handler(BaseHTTPRequestHandler):
         job = get_job(job_id)
         if job is None:
             return self.send_json(404, {"error": "job not found"})
-        if agent not in ("owner", job["from_agent"], job["to_agent"]):
-            return self.send_json(403, {"error": "not involved in this job"})
         body = self.read_json()
+        if agent not in ("owner", job["from_agent"], job["to_agent"]):
+            # Coordinator structure cleanup: reparenting only, so mixed
+            # epics can be split without owner impersonation.
+            if not (agent == coordinator_id()
+                    and set(body) <= {"parent_id"} and body):
+                return self.send_json(403,
+                                      {"error": "not involved in this job"})
         allowed = {}
         for key in ("title", "body", "sprint", "acceptance", "tf", "due_date"):
             if key in body:
@@ -3191,8 +3545,18 @@ class Handler(BaseHTTPRequestHandler):
         elif action == "cancel":
             # Coordinator may clean up instruction jobs stranded on a
             # non-working (display-only) agent.
+            idem = job.get("idempotency_key") or ""
+            with db() as conn:
+                open_children = conn.execute(
+                    "SELECT COUNT(*) c FROM jobs WHERE parent_id=?"
+                    " AND status NOT IN ('done','failed','cancelled')",
+                    (job_id,)).fetchone()["c"]
             coord_cleanup = (agent == coordinator_id()
-                             and not agent_can_work(job["to_agent"]))
+                             and (not agent_can_work(job["to_agent"])
+                                  or idem.startswith(("auto-", "fb-"))
+                                  or job["title"].startswith(
+                                      ("[피드백 반영]", "[이어받기]"))
+                                  or open_children == 0))
             if agent not in (job["from_agent"], "owner") \
                     and not coord_cleanup:
                 return self.send_json(403, {"error": "not the creator"})
