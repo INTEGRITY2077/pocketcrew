@@ -166,6 +166,21 @@ main{flex:1;min-width:0;padding:22px 26px 40px}
   padding:13px;margin-bottom:12px}
 .goalcard h2{margin:0 0 4px;font-size:17px;line-height:1.35}
 .goalcard.clickable{cursor:pointer}.goalcard.clickable:hover{border-color:#3a3a40}
+.goalcard.collapsed{padding:10px 13px}
+.goalcard .goalrow{display:flex;align-items:flex-start;gap:8px}
+.goalcard .goalrow h2{flex:1;min-width:0}
+.goalcard.collapsed h2{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.collapsebtn{flex:none;width:30px;height:30px;border-radius:8px;border:1px solid var(--line);
+  background:var(--panel2);color:var(--muted);font-size:13px;cursor:pointer;line-height:1}
+.collapsebtn:hover{color:var(--text);border-color:#3a3a40}
+.goalbadges{display:flex;gap:5px;flex-wrap:wrap;margin-top:3px}
+.attnbadge{display:inline-block;border-radius:99px;padding:1px 8px;font-size:11px;font-weight:700;
+  border:1px solid var(--line);color:var(--muted)}
+.attnbadge.dec{color:#fdd663;border-color:#4a3d1a;background:#211c10}
+.attnbadge.blk{color:#f28b82;border-color:#5c2b27;background:#241312}
+.attnbadge.bn{color:#f9ab78;border-color:#5a3a22;background:#221610}
+.goaltools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.goaltools .spacer{flex:1}
 .levelstats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0}
 .levelstats .stat{background:var(--panel2)}
 .crumbs{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:13px}
@@ -848,6 +863,27 @@ function subtree(j){
     out.push(k);walk(k);}};
   walk(j);return out.filter(x=>x.status!=="cancelled");
 }
+const collapsedGoals=new Set(JSON.parse(localStorage.getItem("gw_collapsed_goals")||"[]"));
+function saveCollapsed(){localStorage.setItem("gw_collapsed_goals",JSON.stringify([...collapsedGoals]));}
+function toggleGoalCollapse(ev,id){
+  ev.stopPropagation();
+  collapsedGoals.has(id)?collapsedGoals.delete(id):collapsedGoals.add(id);
+  saveCollapsed();render();
+}
+function setAllGoalsCollapsed(collapse){
+  const goals=state.jobs.filter(j=>j.kind==="goal"&&j.status!=="cancelled");
+  for(const g of goals) collapse?collapsedGoals.add(g.id):collapsedGoals.delete(g.id);
+  saveCollapsed();render();
+}
+function goalAttnBadges(g,sub){
+  const all=[g,...sub],ids=new Set(all.map(x=>x.id));
+  const dec=all.reduce((n,x)=>n+(x.updates||[]).filter(u=>u.type==="decision"&&u.status==="open").length,0);
+  const blk=all.reduce((n,x)=>n+(x.updates||[]).filter(u=>u.type==="blocker"&&u.status==="open").length,0);
+  const bn=((state.insights||{}).bottlenecks||[]).filter(b=>b.job_id&&ids.has(b.job_id)).length;
+  return (dec?`<span class="attnbadge dec">🧭 결정 ${dec}</span>`:"")
+    +(blk?`<span class="attnbadge blk">⛔ 멈춤 ${blk}</span>`:"")
+    +(bn?`<span class="attnbadge bn">🚧 병목 ${bn}</span>`:"");
+}
 function goalCard(g){
   const sub=subtree(g);
   const prog=descProgress(g);
@@ -858,8 +894,26 @@ function goalCard(g){
     state.agents.filter(a=>g.tf&&a.tf===g.tf).map(a=>a.id)))];
   const tfHtml=tfIds.map(id=>{const a=state.agents.find(x=>x.id===id);
     return a?`<span class="tfchip"><span class="dot ${agentState(a).key}"></span>${agentIcon(id)} ${esc(dispName(a))} · ${agentState(a).label}</span>`:""}).join("");
+  const collapsed=collapsedGoals.has(g.id);
+  const badges=goalAttnBadges(g,sub);
+  const toggleBtn=`<button class="collapsebtn" onclick="toggleGoalCollapse(event,${g.id})"
+    title="${collapsed?"펼치기":"접기"}" aria-label="${collapsed?"목표 펼치기":"목표 접기"}"
+    aria-expanded="${collapsed?"false":"true"}">${collapsed?"▶":"▼"}</button>`;
+  if(collapsed){
+    return `<div class="goalcard clickable collapsed" onclick="goalCardClick(event,${g.id})" title="클릭하면 목표 대시보드">
+    <div class="goalrow">${toggleBtn}
+      <h2>🎯 ${esc(g.title)}</h2>
+      <span class="sub" style="flex:none;font-size:12.5px"><b style="color:var(--text)">${prog.pct}%</b> · ${prog.done}/${prog.total}</span>
+    </div>
+    <div class="progress" style="height:6px;margin-top:7px"><i style="width:${prog.pct}%"></i></div>
+    ${badges?`<div class="goalbadges">${badges}</div>`:""}
+  </div>`;
+  }
   return `<div class="goalcard clickable" onclick="goalCardClick(event,${g.id})" title="클릭하면 목표 대시보드">
-    <h2>🎯 ${esc(g.title)} <span class="sub" style="font-size:12px">클릭하면 목표 대시보드 ›</span></h2>
+    <div class="goalrow">${toggleBtn}
+      <h2>🎯 ${esc(g.title)} <span class="sub" style="font-size:12px">클릭하면 목표 대시보드 ›</span></h2>
+    </div>
+    ${badges?`<div class="goalbadges" style="margin:2px 0 6px 38px">${badges}</div>`:""}
     <div class="sub">${g.tf?"👥 "+esc(g.tf)+" · ":""}담당 ${esc(agentName(g.to_agent))}${g.acceptance?" · ✅ "+esc(g.acceptance):""}</div>
     <div class="progress" style="height:12px;margin-top:12px"><i style="width:${prog.pct}%"></i></div>
     <div class="meta" style="margin:4px 0 10px">진척률 <b style="color:var(--text)">${prog.pct}%</b>
@@ -1854,8 +1908,8 @@ function renderInbox(){
       <span class="sub">어디서 열어도 같은 인박스 — 휴대폰 앱과 PC 브라우저가 동기화돼요</span></div>`
     +(decisionFlash?`<div class="dec-flash">${esc(decisionFlash)}</div>`:"")
     +pairCardsHtml()
-    +sec("🧭 의사결정 대기 — 카드를 누르면 바로 결정할 수 있어요",decisions,"결정할 게 없어요. 에이전트들이 알아서 굴러가는 중이에요.")
     +(()=>{const p=insightsParts();return p.now+p.viz;})()
+    +sec("🧭 의사결정 대기 — 카드를 누르면 바로 결정할 수 있어요",decisions,"결정할 게 없어요. 에이전트들이 알아서 굴러가는 중이에요.")
     +sec("⛔ 멈춤·이슈",blockers,"멈춘 일이 없어요.")
     +insightsParts().bn
     +sec("📦 최근 아웃풋",outputs,"아직 아웃풋이 없어요.")
@@ -2193,7 +2247,12 @@ function render(){
       ?filteredView()
       :(sel
       ?goalDetail(sel)
-      :(goals.length?goals.map(goalCard).join("")
+      :(goals.length?`<div class="goaltools"><b>🎯 목표 ${goals.length}개</b>
+          <span class="sub">접힌 ${goals.filter(g=>collapsedGoals.has(g.id)).length}개</span>
+          <span class="spacer"></span>
+          <button class="btn ghost small" onclick="setAllGoalsCollapsed(true)">전체 접기</button>
+          <button class="btn ghost small" onclick="setAllGoalsCollapsed(false)">전체 펼치기</button>
+        </div>`+goals.map(goalCard).join("")
         :'<div class="empty">목표가 없어요. 새 일감에서 종류를 목표 L0로 만들어보세요.</div>'));
     const roots=shownJobs.filter(j=>!j.parent_id||
       !shownJobs.some(p=>p.id===j.parent_id)).sort((a,b)=>a.id-b.id);
