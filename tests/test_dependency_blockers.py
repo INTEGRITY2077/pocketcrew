@@ -79,6 +79,14 @@ class DependencyBlockersTest(unittest.TestCase):
             {"id": failed, "status": "failed"}])
         self.assertEqual(self.request(f"/jobs/{waiter}/claim", "POST", {})[0], 409)
 
+    def test_cancelled_predecessor_does_not_hide_a_waiting_job(self):
+        cancelled = self.job("cancelled", status="cancelled")
+        waiter = self.job("blocked only by cancelled", blocked_by=[cancelled])
+        count, cards = self.cards()
+        self.assertEqual(count, 1)
+        self.assertIn(("dependency_unavailable", waiter), cards)
+        self.assertEqual(self.request(f"/jobs/{waiter}/claim", "POST", {})[0], 409)
+
     def test_replace_dependency_through_existing_route_then_claim(self):
         cancelled = self.job("cancelled predecessor", status="cancelled")
         waiter = self.job("waiting", blocked_by=[cancelled])
