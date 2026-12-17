@@ -568,6 +568,19 @@ def _blocked_ids(job):
         return []
 
 
+def _unmet_dependencies(ids, lookup):
+    """Map unfinished dependency IDs to their status, including missing."""
+    unmet = {}
+    for bid in ids:
+        if bid in unmet:
+            continue
+        job = lookup(bid)
+        status = job["status"] if job else "missing"
+        if status != "done":
+            unmet[bid] = status
+    return unmet
+
+
 def _auto_message(to_agent, body, job_id=None, push=True):
     coord = coordinator_id()
     sender = coord if coord and coord != to_agent else "owner"
@@ -590,8 +603,7 @@ def notify_dependency_ready(done_job):
         blockers = _blocked_ids(j)
         if done_job["id"] not in blockers:
             continue
-        if any((by_id.get(b) or {}).get("status") != "done"
-               for b in blockers):
+        if _unmet_dependencies(blockers, by_id.get):
             continue
         key = (f"dep-ready:{j['id']}:{done_job['id']}:"
                f"{done_job.get('finished_at') or ''}")
@@ -1180,12 +1192,6 @@ def compute_insights():
             stack.extend(children.get(cur["id"], []))
         return out
 
-    def blocked_by_ids(job):
-        try:
-            return [int(x) for x in json.loads(job.get("blocked_by") or "[]")]
-        except (ValueError, TypeError):
-            return []
-
     open_blockers = [u for u in updates
                      if u["type"] == "blocker" and u["status"] == "open"]
     open_decisions = [u for u in updates
@@ -1196,14 +1202,22 @@ def compute_insights():
                and j["due_date"] < today.isoformat()]
     stalled = [j for j in live if j["status"] in ("claimed", "running")
                and (_age_hours(j["updated_at"], now) or 0) >= 48]
-    # dependency waits, aggregated by the job everyone is waiting on
+    # Normal waits point to the predecessor. Failed, cancelled or missing
+    # predecessors need an actionable card on the downstream job.
     waiting_on = {}
+    broken_waits = {}
+    dep_blocked = 0
+    broken_states = {"failed": "실패", "cancelled": "취소", "missing": "없음"}
     for j in live:
-        for bid in blocked_by_ids(j):
-            blocker = by_id.get(bid)
-            if blocker and blocker["status"] not in ("done", "cancelled"):
+        if j["status"] not in ("pending", "pending_approval"):
+            continue
+        blockers = _unmet_dependencies(_blocked_ids(j), by_id.get)
+        dep_blocked += bool(blockers)
+        for bid, state in blockers.items():
+            if state in broken_states:
+                broken_waits.setdefault(j["id"], {})[bid] = state
+            else:
                 waiting_on.setdefault(bid, []).append(j)
-    dep_blocked = sum(len(v) for v in waiting_on.values())
     # agent load
     load = {}
     for j in live:
@@ -1290,6 +1304,21 @@ def compute_insights():
             "담당이 멈췄는지 확인이 필요해요. 질문을 남기거나 "
             "다른 에이전트에게 넘기는 걸 고려하세요.",
             job_id=j["id"], agent=j["to_agent"])
+    for jid, blockers in sorted(broken_waits.items()):
+        job = by_id[jid]
+        ids_and_states = list(blockers.items())
+        reasons = ", ".join(f"#{bid} ({broken_states[state]})"
+                            for bid, state in ids_and_states[:8])
+        if len(ids_and_states) > 8:
+            reasons += f" 외 {len(ids_and_states) - 8}건"
+        add("dependency_unavailable", 4,
+            f"🔒 선행 일감을 확인해야 해요: {job['title']}",
+            f"#{jid} 착수 대기 · 선행 {reasons}",
+            "아래 일감에서 선행 조건을 확인하세요. 운영자가 유효한 선행으로 "
+            "교체하거나 더 이상 필요 없는 조건만 해제해야 해요.",
+            job_id=jid, agent=job["to_agent"],
+            dependencies=[{"id": bid, "status": state}
+                          for bid, state in ids_and_states])
     for bid, waiters in sorted(waiting_on.items(),
                                key=lambda kv: -len(kv[1])):
         blocker = by_id[bid]
@@ -3463,8 +3492,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(403, {"error": "not the assignee"})
             if job["status"] != "pending":
                 return self.send_json(409, {"error": f"status is {job['status']}"})
-            blockers = [b for b in json.loads(job.get("blocked_by") or "[]")
-                        if (get_job(b) or {}).get("status") != "done"]
+            blockers = list(_unmet_dependencies(
+                json.loads(job.get("blocked_by") or "[]"), get_job))
             if blockers and not body.get("force"):
                 return self.send_json(409, {
                     "error": f"blocked by unfinished jobs: {blockers}"})
