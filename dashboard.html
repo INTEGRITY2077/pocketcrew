@@ -1368,6 +1368,23 @@ async function renotifyJob(jid){
   try{const r=await api(`/jobs/${jid}/renotify`,"POST",{});
     alert("재알림 보냈어요 → "+agentName(r.renotified));await refresh();
   }catch(e){alert("실패: "+e.message)}}
+const bnReassignChoice={};
+function bnReassignInput(i,v){
+  const b=(state.insights.bottlenecks||[])[i];if(b)bnReassignChoice[bnKey(b)]=v;
+}
+async function reassignPending(i){
+  const b=(state.insights.bottlenecks||[])[i];if(!b)return;
+  const sel=visibleEl("bn-reassign-"+i);
+  const target=sel?sel.value:(bnReassignChoice[bnKey(b)]||b.suggested_agent);
+  if(!target){alert("재배정 받을 에이전트를 골라주세요");return}
+  if(!confirm(agentName(b.agent)+"의 대기 일감 "+(b.job_ids||[]).length
+      +"건을 "+agentName(target)+"에게 재배정할까요?"))return;
+  try{const r=await api(`/agents/${b.agent}/reassign-pending`,"POST",
+      {to_agent:target});
+    alert("재배정 완료: "+r.moved_job_ids.length+"건 → "+agentName(target));
+    await refresh();
+  }catch(e){alert("재배정 실패: "+e.message)}
+}
 function bnChoiceInput(i,v){
   const b=(state.insights.bottlenecks||[])[i];if(b)bnChoice[bnKey(b)]=v;
 }
@@ -1903,6 +1920,19 @@ function bnCardHtml(b,i){
           :`<button class="btn small" onclick="sendBn(${i},'decompose')">💬 지시 보내기</button>`}
           <span class="sub">${target}</span>
         </div></div>`:"";
+      const reassign=(b.type==="offline_agent"&&!demoMode)?(()=>{
+        const cands=state.agents.filter(a=>canWork(a)&&a.id!==b.agent)
+          .slice().sort((x,y)=>{
+            const rank=a=>!a.online?3:a.status==="idle"?0:a.status==="working"?1:2;
+            return rank(x)-rank(y)||x.name.localeCompare(y.name);});
+        const chosen=bnReassignChoice[k]||b.suggested_agent
+          ||(cands[0]||{}).id;
+        return `<div class="bn-actions" style="flex-wrap:wrap">
+          <select id="bn-reassign-${i}" onchange="bnReassignInput(${i},this.value)"
+            style="max-width:230px">${cands.map(a=>
+            `<option value="${a.id}" ${a.id===chosen?"selected":""}>${esc(dispName(a))} · ${agentState(a).label}</option>`).join("")}</select>
+          <button class="btn small" onclick="reassignPending(${i})">🔀 대기 일감 ${(b.job_ids||[]).length}건 재배정</button>
+          <span class="sub">누르기 전에는 아무것도 안 옮겨져요</span></div>`;})():"";
       return `<div class="bneck s${b.severity}">
       <div class="sev">${b.severity}</div><div class="bn-main">
       <div class="bn-head" ${demoMode?"":`onclick="toggleBn(${i})" title="눌러서 바로 지시하기"`}>
@@ -1914,14 +1944,23 @@ function bnCardHtml(b,i){
         ${b.job_id?`<button class="btn ghost small" onclick="goContext(${b.job_id})">일감 보기 ›</button>`:""}
         ${bnSent[k]?`<span class="bn-sent">✅ 지시 전송됨 ${esc(bnSent[k])}</span>`:""}
       </div>`}
-      ${form}${bnFeedHtml(b,i)}</div></div>`;
+      ${reassign}${form}${bnFeedHtml(b,i)}</div></div>`;
+}
+function harnessHtml(h){
+  if(!h||!h.rules)return "";
+  const on=h.rules.filter(r=>r.enabled);
+  return `<details style="margin-top:10px"><summary style="cursor:pointer;font-size:13px">
+    ⚙️ 자동 하네스 ${h.enabled?on.length+"개 규칙이 서버에서 자동 적용 중":"꺼져 있어요"} ▾</summary>
+    <div style="margin-top:8px">${h.rules.map(r=>
+      `<div style="font-size:13px;margin-bottom:6px">${r.enabled?"✅":"⏸️"} <b>${esc(r.label)}</b>
+       <div class="sub">${esc(r.desc)}</div></div>`).join("")}</div></details>`;
 }
 function insightsParts(){
   const ins=state.insights;
   if(!ins) return {now:"",viz:"",bn:""};
   const sum=ins.summary||{headline:"",sentences:[]};
   const now=`<div class="nowcard"><h3>🌤️ 지금 상황 — ${esc(sum.headline)}</h3>
-    ${sum.sentences.map(x=>`<p>${esc(x)}</p>`).join("")}</div>`;
+    ${sum.sentences.map(x=>`<p>${esc(x)}</p>`).join("")}${harnessHtml(ins.harness)}</div>`;
   const bn=ins.bottlenecks||[];
   const bnHtml=`<div class="inbox-sec">🚧 병목 — 풀면 빨라지는 것들 ${bn.length}건</div>`+
     (bn.length?bn.map((b,i)=>bnCardHtml(b,i)).join("")

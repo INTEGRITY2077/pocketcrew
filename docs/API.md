@@ -94,7 +94,32 @@
 대기), `overdue`(마감 지남), `stalled`(48시간+ 소식 없는 진행 중),
 `dependency`(선행 일감 때문에 대기, 선행 일감 단위로 집계),
 `overload`(한 에이전트에게 몰림), `review_waiting`(아웃풋 있는데
-검수 미완료 스토리), `unsplit_story`(하위 태스크 없는 스토리).
+검수 미완료 스토리), `unsplit_story`(하위 태스크 없는 스토리),
+`offline_agent`(오프라인·오류 에이전트의 대기 일감, `job_ids`와
+`suggested_agent` 포함).
+
+## 자동 하네스
+
+서버가 규칙을 직접 적용합니다. `GET /harness`로 켜진 규칙과
+임계값을 조회할 수 있고, `/insights` 응답의 `harness`에도 들어갑니다.
+
+- `POST /jobs`: 빈 스프린트·마감(부모 상속)·TF·태스크 검수기준을
+  채우고 `harness_filled`로 알려줍니다. 스토리·에픽이면 담당 앞
+  [자동 쪼개기] 일감을 만들고 `auto_split_job_id`를 반환합니다
+  (`auto_split:false`로 생략 가능).
+- `POST /jobs/{id}/complete`: 선행이 풀린 일감 담당에게 착수 가능
+  알림을 보내고, 스토리면 만든 사람이 아닌 검수자 앞 [자동 검수]
+  일감을 만듭니다. 응답 `harness`에 결과가 들어갑니다.
+- `POST /agents/{id}/reassign-pending` `{to_agent}`: 주인 전용.
+  해당 에이전트의 대기 일감을 한 번에 재배정합니다. 서버는 제안만
+  하고 자동 재배정은 하지 않습니다.
+- 주기 점검(기본 5분): 안 쪼개진 스토리 재알림→코디네이터 쪼개기,
+  방치 일감 에스컬레이션, 오래 열린 결정·블로커 재알림. 중복 방지
+  원장과 회당 상한(`GW_HARNESS_MAX_ACTIONS`)이 있습니다.
+- 끄기: `GW_AUTOMATION=0`(전체), `GW_HARNESS_<규칙>=0`(규칙별).
+  규칙 id는 `defaults`, `auto_split`, `unsplit`,
+  `offline_reassign`, `dependency_ready`, `auto_review`, `stale`,
+  `open_blocks`.
 
 내보내기는 전부 오픈 포맷 파일 생성 방식입니다. 무거운 에디터
 임베드는 의존성 0 원칙과 충돌해 하지 않습니다. tldraw는 라이선스

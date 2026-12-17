@@ -224,6 +224,8 @@ def init_db():
         for col in ("role", "department", "parent_id", "icon", "tf", "machine"):
             if col not in cols:
                 conn.execute(f"ALTER TABLE agents ADD COLUMN {col} TEXT")
+        conn.execute("CREATE TABLE IF NOT EXISTS automation_events ("
+                     "key TEXT PRIMARY KEY, created_at TEXT NOT NULL)")
         conn.execute("CREATE TABLE IF NOT EXISTS usage_daily ("
                      "agent_id TEXT NOT NULL, day TEXT NOT NULL,"
                      " tokens INTEGER NOT NULL DEFAULT 0,"
@@ -422,6 +424,451 @@ def spawn_feedback_task(job, author, kind, message, assignee=None):
     return new_id
 
 
+# -- auto harness: server-enforced rules ----------------------------------
+# The harness is not a prompt agents may ignore; the server applies it.
+# Every rule can be toggled with an env var (GW_HARNESS_<RULE>=0) and the
+# whole sweep with GW_AUTOMATION=0. Dedup lives in automation_events and
+# idempotency keys, and each sweep has an action cap so automation can
+# never flood the board.
+
+def _env_flag(name, default=True):
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() not in ("0", "false", "no", "off", "")
+
+
+def _env_num(name, default):
+    try:
+        return float(os.environ.get(name, default))
+    except (TypeError, ValueError):
+        return float(default)
+
+
+HARNESS_RULES = [
+    ("defaults", "생성 시 기본값 자동 채우기",
+     "스프린트·마감(부모 상속)·TF·태스크 검수기준이 비어 있으면 서버가 "
+     "기본값을 채우고 응답에 알려줘요. 목표·에픽·스토리는 검수기준이 "
+     "없으면 아예 만들 수 없어요."),
+    ("auto_split", "스토리·에픽 생성 시 쪼개기 일감 자동 생성",
+     "새 스토리·에픽이 생기면 담당에게 [자동 쪼개기] 일감이 자동으로 "
+     "붙어요. 하위 구조·분업·마감·검수기준을 세팅하고 완료하면 돼요. "
+     "생성 시 auto_split:false 로 끌 수 있어요."),
+    ("unsplit", "안 쪼개진 스토리 재알림 → 코디네이터 쪼개기",
+     "하위 태스크 없는 스토리는 6시간 뒤 담당에게 재알림, 그래도 "
+     "안 쪼개지면 코디네이터 앞으로 쪼개기 일감이 자동 생성돼요."),
+    ("offline_reassign", "오프라인·오류 에이전트 재배정 제안",
+     "오프라인이거나 오류 상태인 에이전트에게 대기 일감이 쌓이면 "
+     "병목 카드에 재배정 제안이 떠요. 자동 재배정은 하지 않고 "
+     "주인이 한 번 눌러야 옮겨져요."),
+    ("dependency_ready", "선행 완료 시 착수 가능 알림",
+     "선행 일감이 완료돼 막혔던 일감이 착수 가능해지면 담당에게 "
+     "협업방 알림과 깨우기 푸시가 가요."),
+    ("auto_review", "스토리 완료 시 독립 검수 일감 자동 생성",
+     "스토리가 완료되면 만든 사람이 아닌 검수자(기본 코디네이터) "
+     "앞으로 [자동 검수] 일감이 생겨요. 이미 검수 일감이 있으면 "
+     "만들지 않아요."),
+    ("stale", "오래 방치된 일감 자동 에스컬레이션",
+     "대기 48시간·진행 무소식 48시간이면 담당 재알림, 7일이 넘으면 "
+     "코디네이터와 주인에게도 알려요."),
+    ("open_blocks", "오래 열린 결정·블로커 자동 재알림",
+     "결정·블로커가 24시간 넘게 열려 있으면 매일 재알림이 가요. "
+     "결정은 주인에게, 블로커는 담당에게 가요."),
+]
+
+
+def harness_config():
+    return {
+        "enabled": _env_flag("GW_AUTOMATION", True),
+        "rules": {rid: _env_flag(f"GW_HARNESS_{rid.upper()}", True)
+                  for rid, _label, _desc in HARNESS_RULES},
+        "unsplit_remind_hours": _env_num("GW_UNSPLIT_REMIND_HOURS", 6),
+        "unsplit_escalate_hours": _env_num("GW_UNSPLIT_ESCALATE_HOURS", 24),
+        "unsplit_grace_hours": _env_num("GW_UNSPLIT_GRACE_HOURS", 6),
+        "stale_hours": _env_num("GW_STALE_HOURS", 48),
+        "stale_escalate_hours": _env_num("GW_STALE_ESCALATE_HOURS", 168),
+        "open_block_hours": _env_num("GW_OPEN_BLOCK_HOURS", 24),
+        "max_actions": int(_env_num("GW_HARNESS_MAX_ACTIONS", 30)),
+        "interval_sec": _env_num("GW_AUTOMATION_INTERVAL_SEC", 300),
+    }
+
+
+def harness_payload():
+    cfg = harness_config()
+    return {
+        "enabled": cfg["enabled"],
+        "rules": [{"id": rid, "label": label, "desc": desc,
+                   "enabled": cfg["enabled"] and cfg["rules"][rid]}
+                  for rid, label, desc in HARNESS_RULES],
+        "thresholds": {k: cfg[k] for k in cfg
+                       if k not in ("enabled", "rules")},
+    }
+
+
+def _claim_event(key):
+    """True exactly once per key: the dedup ledger for automation."""
+    with _lock, db() as conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS automation_events ("
+                     "key TEXT PRIMARY KEY, created_at TEXT NOT NULL)")
+        cur = conn.execute(
+            "INSERT OR IGNORE INTO automation_events(key, created_at)"
+            " VALUES(?,?)", (key, now_iso()))
+        return bool(cur.rowcount)
+
+
+def _event_at(key):
+    with db() as conn:
+        try:
+            row = conn.execute(
+                "SELECT created_at FROM automation_events WHERE key=?",
+                (key,)).fetchone()
+        except sqlite3.Error:
+            return None
+    return _parse_ts(row[0]) if row else None
+
+
+def _is_auto_job(job):
+    key = job.get("idempotency_key") or ""
+    return key.startswith("auto-") or \
+        (job.get("title") or "").startswith("[자동")
+
+
+def _blocked_ids(job):
+    try:
+        return [int(x) for x in json.loads(job.get("blocked_by") or "[]")]
+    except (ValueError, TypeError):
+        return []
+
+
+def _auto_message(to_agent, body, job_id=None, push=True):
+    coord = coordinator_id()
+    sender = coord if coord and coord != to_agent else "owner"
+    post_message(sender, to_agent, body, job_id)
+    if push and to_agent and to_agent != "owner":
+        notify_agent(to_agent, f"[게이트웨이] {body[:300]}")
+
+
+def notify_dependency_ready(done_job):
+    """A predecessor finished: tell assignees whose job just unblocked."""
+    if not harness_config()["rules"]["dependency_ready"]:
+        return []
+    with db() as conn:
+        jobs = [row_dict(r) for r in conn.execute("SELECT * FROM jobs")]
+    by_id = {j["id"]: j for j in jobs}
+    ready = []
+    for j in jobs:
+        if j["status"] != "pending":
+            continue
+        blockers = _blocked_ids(j)
+        if done_job["id"] not in blockers:
+            continue
+        if any((by_id.get(b) or {}).get("status") != "done"
+               for b in blockers):
+            continue
+        key = (f"dep-ready:{j['id']}:{done_job['id']}:"
+               f"{done_job.get('finished_at') or ''}")
+        if not _claim_event(key):
+            continue
+        _auto_message(
+            j["to_agent"],
+            f"🔓 착수 가능: 선행 일감 #{done_job['id']} "
+            f"{done_job['title']}가 완료돼서 일감 #{j['id']} "
+            f"{j['title']}를 시작할 수 있어요. claim해서 진행해줘.",
+            j["id"])
+        ready.append(j["id"])
+    return ready
+
+
+def spawn_auto_split(job):
+    """New story/epic -> decomposition job for its assignee."""
+    if not harness_config()["rules"]["auto_split"]:
+        return None
+    if (job.get("kind") or "task") not in ("story", "epic"):
+        return None
+    if job["status"] == "pending_approval" or _is_auto_job(job):
+        return None
+    assignee = job["to_agent"]
+    if not agent_can_work(assignee):
+        return None
+    coord = coordinator_id()
+    author = coord if coord and coord != assignee else "owner"
+    ts = now_iso()
+    try:
+        with _lock, db() as conn:
+            cur = conn.execute(
+                "INSERT INTO jobs(from_agent,to_agent,title,body,status,"
+                "idempotency_key,created_at,updated_at,parent_id,kind,"
+                "sprint,points,acceptance,tf,due_date)"
+                " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (author, assignee,
+                 f"[자동 쪼개기] #{job['id']} {job['title'][:80]} "
+                 "하위 구조 세팅",
+                 "서버 하네스가 자동으로 만든 쪼개기 일감이야. "
+                 "이미 하위 일감이 세팅돼 있으면 중복 만들지 말고 "
+                 "보완한 뒤 이 일감을 완료해줘.\n\n"
+                 + feedback_harness_body(
+                     job, "자동 쪼개기",
+                     "이 일감을 하위 단위로 쪼개고 분업·마감·"
+                     "검수기준을 세팅해줘."),
+                 "pending", f"auto-split:{job['id']}", ts, ts,
+                 job["id"], CHILD_KIND[job["kind"]],
+                 job.get("sprint") or "이번 스프린트", 2,
+                 "하위 구조·분업·마감·검수기준이 등록되고 요약이 회신됨",
+                 job.get("tf"), job.get("due_date")))
+            new_id = cur.lastrowid
+    except sqlite3.IntegrityError:
+        return None
+    _auto_message(
+        assignee,
+        f"🧩 자동 쪼개기 일감 #{new_id}: #{job['id']} {job['title']}의 "
+        "하위 구조를 세팅해줘.", new_id)
+    return new_id
+
+
+def spawn_auto_review(job, completer):
+    """Story done -> independent review job (never the maker)."""
+    if not harness_config()["rules"]["auto_review"]:
+        return None
+    if (job.get("kind") or "task") != "story" or completer == "owner":
+        return None
+    with db() as conn:
+        jobs = [row_dict(r) for r in conn.execute("SELECT * FROM jobs")]
+        agents = [row_dict(r) for r in conn.execute("SELECT * FROM agents")]
+    for j in jobs:
+        if j["status"] == "cancelled":
+            continue
+        if (j.get("idempotency_key") or "") == f"auto-review:{job['id']}":
+            return None
+        if ("검수" in (j["title"] or "")
+                and f"#{job['id']}" in (j["title"] or "")
+                and j["to_agent"] not in (completer, job["to_agent"])):
+            return None  # an independent review already exists
+    cutoff = time.time() - 90
+    load = {}
+    for j in jobs:
+        if j["status"] in ("pending", "claimed", "running"):
+            load[j["to_agent"]] = load.get(j["to_agent"], 0) + 1
+    coord = coordinator_id()
+    reviewer = None
+    if coord and coord not in (completer, job["to_agent"]):
+        reviewer = coord
+    else:
+        cands = []
+        for a in agents:
+            if a["id"] in (completer, job["to_agent"], "owner") \
+                    or not agent_can_work(a["id"]):
+                continue
+            seen = _parse_ts(a.get("last_seen"))
+            online = bool(seen and seen.timestamp() > cutoff)
+            cands.append((0 if online and a.get("status") == "idle"
+                          else 1 if online else 2,
+                          load.get(a["id"], 0), a["id"]))
+        if cands:
+            reviewer = sorted(cands)[0][2]
+    if not reviewer:
+        return None
+    parent = get_job(job["parent_id"]) if job.get("parent_id") else None
+    due = (datetime.now().astimezone().date()
+           + timedelta(days=3)).isoformat()
+    if parent and parent.get("due_date") and parent["due_date"] < due:
+        due = parent["due_date"]
+    ts = now_iso()
+    try:
+        with _lock, db() as conn:
+            cur = conn.execute(
+                "INSERT INTO jobs(from_agent,to_agent,title,body,status,"
+                "idempotency_key,created_at,updated_at,parent_id,kind,"
+                "sprint,points,acceptance,tf,due_date,blocked_by)"
+                " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                ("owner", reviewer,
+                 f"[자동 검수] #{job['id']} {job['title'][:80]}",
+                 f"스토리 #{job['id']}가 완료됐어. 만든 사람과 다른 "
+                 "검수자로서 아웃풋 블록과 검수기준을 대조해 독립 "
+                 "검수해줘. 통과하면 이 일감에 아웃풋/답변 블록으로 "
+                 "판정을 남기고 완료하고, 문제가 있으면 원래 일감에 "
+                 "수정 요청 피드백을 남겨줘.\n"
+                 f"[검수기준] {job.get('acceptance') or '(없음)'}",
+                 "pending", f"auto-review:{job['id']}", ts, ts,
+                 job.get("parent_id"), "story",
+                 job.get("sprint") or "이번 스프린트", 2,
+                 "독립 검수 판정(통과/수정 요청)이 블록으로 회신됨",
+                 job.get("tf"), due, json.dumps([job["id"]])))
+            new_id = cur.lastrowid
+    except sqlite3.IntegrityError:
+        return None
+    _auto_message(
+        reviewer,
+        f"👀 자동 검수 일감 #{new_id}: 완료된 스토리 #{job['id']} "
+        f"{job['title']}를 독립 검수해줘.", new_id)
+    return new_id
+
+
+def run_automation(now=None):
+    """One harness sweep: unsplit stories, stale jobs, open blocks.
+    Deduped by automation_events; capped per sweep."""
+    cfg = harness_config()
+    if not cfg["enabled"]:
+        return {"enabled": False}
+    now = now or datetime.now(timezone.utc).astimezone()
+    with db() as conn:
+        jobs = [row_dict(r) for r in conn.execute("SELECT * FROM jobs")]
+        updates = [row_dict(r) for r in conn.execute(
+            "SELECT * FROM job_updates WHERE status='open'")]
+    by_id = {j["id"]: j for j in jobs}
+    children = {}
+    for j in jobs:
+        if j.get("parent_id"):
+            children.setdefault(j["parent_id"], []).append(j)
+    coord = coordinator_id()
+    summary = {"unsplit_reminded": 0, "unsplit_escalated": 0,
+               "stale_reminded": 0, "blocks_reminded": 0}
+    actions = [0]
+
+    def budget():
+        if actions[0] >= cfg["max_actions"]:
+            return False
+        actions[0] += 1
+        return True
+
+    live = [j for j in jobs if j["status"] in
+            ("pending", "claimed", "running")]
+    # 1) unsplit stories: remind the assignee, then coordinator splits
+    if cfg["rules"]["unsplit"]:
+        for j in sorted(live, key=lambda x: x["created_at"] or ""):
+            if (j.get("kind") or "task") != "story" or _is_auto_job(j):
+                continue
+            real_children = [c for c in children.get(j["id"], [])
+                             if c["status"] != "cancelled"
+                             and not _is_auto_job(c)]
+            if real_children:
+                continue
+            age = _age_hours(j["created_at"], now)
+            if age is None or age < cfg["unsplit_remind_hours"]:
+                continue
+            remind_key = f"unsplit-remind:{j['id']}:{j['created_at']}"
+            reminded_at = _event_at(remind_key)
+            if reminded_at is None:
+                if not budget():
+                    break
+                if _claim_event(remind_key):
+                    _auto_message(
+                        j["to_agent"],
+                        f"🧩 쪼개기 재알림: 스토리 #{j['id']} "
+                        f"{j['title']}에 하위 태스크가 없어요 "
+                        f"({_age_text(age)}). 태스크로 쪼개고 담당·"
+                        "마감·검수기준을 세팅해줘. 안 쪼개지면 "
+                        "코디네이터에게 넘어가요.", j["id"])
+                    summary["unsplit_reminded"] += 1
+                continue
+            grace = (now - reminded_at).total_seconds() / 3600
+            if age < cfg["unsplit_escalate_hours"] \
+                    or grace < cfg["unsplit_grace_hours"] or not coord:
+                continue
+            esc_key = f"unsplit-escalate:{j['id']}:{j['created_at']}"
+            if _event_at(esc_key) is not None:
+                continue
+            if not budget():
+                break
+            if _claim_event(esc_key):
+                new_id = spawn_feedback_task(
+                    j, "owner", "자동 쪼개기",
+                    "담당에게 재알림했는데도 쪼개지지 않은 스토리야. "
+                    "코디네이터가 대신 하위 태스크·분업·마감·"
+                    "검수기준을 세팅해줘.", assignee=coord)
+                if new_id:
+                    summary["unsplit_escalated"] += 1
+    # 2) stale pending / silent running: assignee -> coordinator+owner
+    if cfg["rules"]["stale"]:
+        for j in sorted(live, key=lambda x: x["created_at"] or ""):
+            if j["status"] == "pending":
+                age = _age_hours(j["created_at"], now)
+                kind_label = "대기"
+            else:
+                age = _age_hours(j["updated_at"], now)
+                kind_label = "진행 중 무소식"
+            if age is None or age < cfg["stale_hours"]:
+                continue
+            bucket = int(age // cfg["stale_hours"])
+            key = f"stale-{j['status']}:{j['id']}:{bucket}"
+            if _event_at(key) is not None:
+                continue
+            if not budget():
+                break
+            if not _claim_event(key):
+                continue
+            _auto_message(
+                j["to_agent"],
+                f"⏰ 방치 재알림: 일감 #{j['id']} {j['title']}가 "
+                f"{kind_label} {_age_text(age)}예요. 착수하거나, "
+                "진행 상황을 블록으로 올리거나, 막혔으면 블로커로 "
+                "이유를 올려줘.", j["id"])
+            summary["stale_reminded"] += 1
+            if age >= cfg["stale_escalate_hours"]:
+                for target in {coord, "owner"} - {None, j["to_agent"]}:
+                    _auto_message(
+                        target,
+                        f"🚨 장기 방치 에스컬레이션: 일감 #{j['id']} "
+                        f"{j['title']} (담당 {j['to_agent']})가 "
+                        f"{_age_text(age)} 방치돼 있어요. 재배정이나 "
+                        "취소 판단이 필요해요.", j["id"],
+                        push=target != "owner")
+    # 3) long-open decisions / blockers: daily reminder
+    if cfg["rules"]["open_blocks"]:
+        for u in sorted(updates, key=lambda x: x["created_at"] or ""):
+            if u["type"] not in ("decision", "blocker"):
+                continue
+            age = _age_hours(u["created_at"], now)
+            if age is None or age < cfg["open_block_hours"]:
+                continue
+            bucket = int(age // cfg["open_block_hours"])
+            key = f"open-{u['type']}:{u['id']}:{bucket}"
+            if _event_at(key) is not None:
+                continue
+            if not budget():
+                break
+            if not _claim_event(key):
+                continue
+            job = by_id.get(u["job_id"], {})
+            if u["type"] == "decision":
+                _auto_message(
+                    "owner",
+                    f"🧭 결정 재알림: #{u['job_id']} "
+                    f"{job.get('title', '')}의 의사결정 "
+                    f"「{u['title']}」가 {_age_text(age)} 열려 있어요. "
+                    "인박스에서 승인/반려하면 팀이 바로 움직여요.",
+                    u["job_id"], push=False)
+            else:
+                _auto_message(
+                    job.get("to_agent") or u["agent"],
+                    f"⛔ 블로커 재알림: #{u['job_id']} "
+                    f"{job.get('title', '')}의 블로커 「{u['title']}」가 "
+                    f"{_age_text(age)} 열려 있어요. 풀렸으면 해결 "
+                    "표시하고, 아니면 필요한 것을 다시 올려줘.",
+                    u["job_id"])
+                if age >= cfg["open_block_hours"] * 3 and coord:
+                    _auto_message(
+                        coord,
+                        f"⛔ 장기 블로커: #{u['job_id']} "
+                        f"{job.get('title', '')} 「{u['title']}」 "
+                        f"{_age_text(age)}. 코디네이터 개입이 필요해요.",
+                        u["job_id"])
+            summary["blocks_reminded"] += 1
+    summary["actions"] = actions[0]
+    return summary
+
+
+def _automation_loop():
+    delay = _env_num("GW_AUTOMATION_INITIAL_DELAY_SEC", 30)
+    time.sleep(max(0, delay))
+    while True:
+        try:
+            run_automation()
+        except Exception:
+            pass  # a failed sweep must never kill the gateway
+        time.sleep(max(30, harness_config()["interval_sec"]))
+
+
+
 DASHBOARD = """<!doctype html>
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -582,17 +1029,19 @@ def compute_insights():
     review_waiting = [j for j in live if (j.get("kind") or "task") == "story"
                       and outputs_by_job.get(j["id"])]
     unsplit = [j for j in live if (j.get("kind") or "task") == "story"
+               and not _is_auto_job(j)
                and not [c for c in children.get(j["id"], [])
-                        if c["status"] != "cancelled"]]
+                        if c["status"] != "cancelled"
+                        and not _is_auto_job(c)]]
 
     bottlenecks = []
 
     def add(btype, severity, title, detail, suggestion,
-            job_id=None, agent=None, count=1):
+            job_id=None, agent=None, count=1, **extra):
         bottlenecks.append({
             "type": btype, "severity": severity, "title": title,
             "detail": detail, "suggestion": suggestion,
-            "job_id": job_id, "agent": agent, "count": count})
+            "job_id": job_id, "agent": agent, "count": count, **extra})
 
     # Instruction follow-ups nobody claimed: "대기 중" must mean the
     # agent can actually start, so stale pending instructions surface
@@ -686,6 +1135,52 @@ def compute_insights():
             "의견으로 쪼개기를 요청하면 담당이 태스크·배정·마감을 "
             "세팅해요.",
             job_id=j["id"], agent=j["to_agent"])
+    # offline/error agents with pending work: suggest reassignment to
+    # an idle agent. Suggestion only — the owner clicks to move jobs.
+    offline_agents = 0
+    if harness_config()["rules"]["offline_reassign"]:
+        cutoff = time.time() - 90
+        pending_by = {}
+        for j in live:
+            if j["status"] == "pending":
+                pending_by.setdefault(j["to_agent"], []).append(j)
+        candidates = []
+        for a in agents:
+            if a["id"] == "owner" or not agent_can_work(a["id"]):
+                continue
+            seen = _parse_ts(a.get("last_seen"))
+            if seen and seen.timestamp() > cutoff \
+                    and a.get("status") not in ("error", "blocked"):
+                candidates.append((
+                    0 if a.get("status") == "idle" else 1,
+                    load.get(a["id"], 0), a["id"]))
+        suggested = sorted(candidates)[0][2] if candidates else None
+        for a in agents:
+            pend = pending_by.get(a["id"], [])
+            if a["id"] == "owner" or not pend:
+                continue
+            seen = _parse_ts(a.get("last_seen"))
+            online = bool(seen and seen.timestamp() > cutoff)
+            if online and a.get("status") != "error":
+                continue
+            offline_agents += 1
+            oldest = max((_age_hours(j["created_at"], now) or 0)
+                         for j in pend)
+            state_label = "오류 상태" if a.get("status") == "error" \
+                else "오프라인"
+            add("offline_agent",
+                4 if len(pend) >= 5 or oldest >= 72 else 3,
+                f"📴 {a['name']}가 {state_label}인데 대기 일감이 "
+                f"{len(pend)}건 쌓여 있어요",
+                f"가장 오래된 건 {_age_text(oldest)} 대기 중이에요. "
+                "담당이 돌아오기 전에는 아무도 착수하지 못해요.",
+                "대기 중인 에이전트에게 재배정하면 바로 굴러가요. "
+                "아래 버튼 한 번이면 돼요 (자동 재배정은 안 해요).",
+                agent=a["id"], count=len(pend),
+                job_ids=[j["id"] for j in pend],
+                suggested_agent=(suggested if suggested != a["id"]
+                                 else None),
+                agent_status=a.get("status"), online=online)
     bottlenecks.sort(key=lambda b: (-b["severity"], b["job_id"] or 0))
 
     # Comment feed per bottleneck: owner instructions, follow-up jobs,
@@ -889,6 +1384,7 @@ def compute_insights():
             "overloaded_agents": len(overloaded),
             "review_waiting": len(review_waiting),
             "unsplit_stories": len(unsplit),
+            "offline_agents": offline_agents,
             "done_7d": done_7d,
         },
         "bottlenecks": bottlenecks,
@@ -897,6 +1393,7 @@ def compute_insights():
         "sprints": sprints,
         "current_sprint": current_sprint,
         "trend_7d": trend,
+        "harness": harness_payload(),
     }
 
 
@@ -1683,6 +2180,8 @@ class Handler(BaseHTTPRequestHandler):
                         "structure.mmd", export_mermaid(jobs).encode(),
                         "text/plain; charset=utf-8")
                 return self.send_json(404, {"error": "unknown export"})
+            if path == "/harness":
+                return self.send_json(200, harness_payload())
             if path == "/insights":
                 return self.send_json(200, compute_insights())
             if path == "/templates":
@@ -1874,6 +2373,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(201, {"id": msg_id,
                                             "to_agent": to_agent,
                                             "rerouted_from": rerouted_from})
+            if path.startswith("/agents/") and path.endswith("/reassign-pending"):
+                return self.reassign_pending(agent, path.split("/")[2], body)
             if path == "/planning/start":
                 return self.planning_start(agent, body)
             if path == "/jobs":
@@ -2353,6 +2854,38 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(400, {"error": str(e)})
 
 
+    def reassign_pending(self, agent, source_id, body):
+        """Owner one-click move of pending jobs off an offline/error
+        agent. The harness only suggests; this runs on owner action."""
+        if agent != "owner":
+            return self.send_json(403, {"error": "owner only"})
+        target = str(body.get("to_agent") or "")
+        if not known_agent(target):
+            return self.send_json(400, {"error": f"unknown to_agent: {target}"})
+        if target == source_id:
+            return self.send_json(400, {"error": "같은 에이전트예요"})
+        if not agent_can_work(target):
+            return self.send_json(400, {"error":
+                f"{target}는 작업할 수 없는 에이전트예요 (표시 전용)."})
+        with _lock, db() as conn:
+            rows = [r[0] for r in conn.execute(
+                "SELECT id FROM jobs WHERE to_agent=? AND status='pending'"
+                " ORDER BY id", (source_id,))]
+            conn.execute(
+                "UPDATE jobs SET to_agent=?, updated_at=? WHERE to_agent=?"
+                " AND status='pending'", (target, now_iso(), source_id))
+        if rows:
+            _auto_message(
+                target,
+                f"🔀 재배정: {source_id}의 대기 일감 {len(rows)}건"
+                f"({', '.join('#' + str(i) for i in rows[:10])}"
+                f"{' 외' if len(rows) > 10 else ''})이 주인 지시로 "
+                "넘어왔어요. 우선순위대로 claim해서 진행해줘.",
+                rows[0])
+        return self.send_json(200, {"ok": True, "from_agent": source_id,
+                                    "to_agent": target,
+                                    "moved_job_ids": rows})
+
     def planning_start(self, agent, body):
         """Owner gives a vague goal; coordinator gets a planning-harness
         epic: grill-me questions first, then decompose/assign/plan."""
@@ -2437,6 +2970,26 @@ class Handler(BaseHTTPRequestHandler):
         if isinstance(blocked, str):
             blocked = [int(x) for x in blocked.replace(",", " ").split()
                        if x.strip().isdigit()]
+        # harness defaults: fill blanks instead of letting them rot
+        harness_filled = []
+        sprint_val = (str(body["sprint"])[:40] if body.get("sprint")
+                      else (parent.get("sprint") if parent else None)
+                      or "이번 스프린트")
+        if not body.get("sprint"):
+            harness_filled.append("sprint")
+        due_val = (str(body["due_date"])[:10] if body.get("due_date")
+                   else (parent.get("due_date") if parent else None))
+        if not body.get("due_date") and due_val:
+            harness_filled.append("due_date")
+        acceptance_val = (str(body["acceptance"])[:4000]
+                          if body.get("acceptance") else None)
+        if acceptance_val is None and kind == "task" \
+                and harness_config()["rules"]["defaults"]:
+            acceptance_val = ("아웃풋 블록으로 결과물이 공유되고, "
+                              "검수자가 검수기준 충족을 확인할 수 있음")
+            harness_filled.append("acceptance")
+        if not body.get("tf") and parent and parent.get("tf"):
+            harness_filled.append("tf")
         ts = now_iso()
         try:
             with _lock, db() as conn:
@@ -2449,13 +3002,13 @@ class Handler(BaseHTTPRequestHandler):
                      status, int(body.get("priority", 0)), requires,
                      body.get("idempotency_key"), ts, ts,
                      int(parent_id) if parent_id is not None else None, kind,
-                     str(body["sprint"])[:40] if body.get("sprint") else None,
+                     sprint_val,
                      int(body["points"]) if body.get("points") else None,
-                     str(body["acceptance"])[:4000] if body.get("acceptance") else None,
+                     acceptance_val,
                      json.dumps([int(x) for x in blocked]) if blocked else None,
                      str(body["tf"])[:60] if body.get("tf") else
                      (parent.get("tf") if parent else None),
-                     str(body["due_date"])[:10] if body.get("due_date") else None))
+                     due_val))
                 job_id = cur.lastrowid
         except sqlite3.IntegrityError:
             with db() as conn:
@@ -2469,7 +3022,12 @@ class Handler(BaseHTTPRequestHandler):
         notify_agent(to_agent,
                      f"[게이트웨이] 새 일감 #{job_id}: {title} "
                      f"GET /jobs/{job_id} 로 확인하고 claim해서 진행해줘.")
-        return self.send_json(201, {"job": get_job(job_id)})
+        auto_split_id = None
+        if body.get("auto_split") is not False:
+            auto_split_id = spawn_auto_split(get_job(job_id))
+        return self.send_json(201, {"job": get_job(job_id),
+                                    "harness_filled": harness_filled,
+                                    "auto_split_job_id": auto_split_id})
 
     def update_job(self, agent, job_id):
         job = get_job(job_id)
@@ -2658,7 +3216,17 @@ class Handler(BaseHTTPRequestHandler):
                          else job["to_agent"],
                          f"일감 #{job_id} {note}: {job['title']}" +
                          (f"\n{detail}" if detail else ""), job_id)
-        return self.send_json(200, {"job": job})
+        harness = {}
+        if action == "complete":
+            ready = notify_dependency_ready(job)
+            if ready:
+                harness["dependency_ready_job_ids"] = ready
+            review_id = spawn_auto_review(job, agent)
+            if review_id:
+                harness["auto_review_job_id"] = review_id
+        return self.send_json(200, {"job": job,
+                                    **({"harness": harness}
+                                       if harness else {})})
 
 
 
@@ -2783,6 +3351,8 @@ def main():
     init_db()
     if DEMO:
         seed_demo()
+    elif harness_config()["enabled"]:
+        threading.Thread(target=_automation_loop, daemon=True).start()
     servers = []
     for bind in BINDS:
         srv = ThreadingHTTPServer((bind, PORT), Handler)
