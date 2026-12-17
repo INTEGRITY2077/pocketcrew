@@ -1518,7 +1518,7 @@ class Handler(BaseHTTPRequestHandler):
         if "since_id" in qs:
             clauses.append("id>?")
             params.append(int(qs["since_id"][0]))
-        limit = min(int(qs.get("limit", ["50"])[0]), 200)
+        limit = min(int(qs.get("limit", ["50"])[0]), 2000)
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
         with db() as conn:
             rows = [row_dict(r) for r in conn.execute(
@@ -1546,7 +1546,7 @@ class Handler(BaseHTTPRequestHandler):
     def list_messages(self, qs, agent):
         since_id = int(qs.get("since_id", ["0"])[0])
         wait = min(float(qs.get("wait", ["0"])[0]), 25)
-        limit = min(int(qs.get("limit", ["50"])[0]), 200)
+        limit = min(int(qs.get("limit", ["50"])[0]), 2000)
         deadline = time.time() + wait
         while True:
             with db() as conn:

@@ -168,6 +168,13 @@ main{flex:1;min-width:0;padding:22px 26px 40px}
 .goalcard.clickable{cursor:pointer}.goalcard.clickable:hover{border-color:#3a3a40}
 .levelstats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0}
 .levelstats .stat{background:var(--panel2)}
+.crumbs{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:13px}
+.crumbs .sep{color:var(--muted)}
+.goalhead h2{font-size:20px}
+.goalmeta{display:flex;gap:6px 14px;flex-wrap:wrap;margin:8px 0;font-size:13px}
+.goalmeta b{color:var(--muted);font-weight:600;margin-right:5px}
+details.goaldoc{margin-top:10px;border:1px solid var(--line);border-radius:9px;padding:9px 12px;background:var(--panel2)}
+details.goaldoc summary{cursor:pointer;font-size:13px;font-weight:650}
 .epicsec{margin:16px 0 4px;border-top:1px solid var(--line);padding-top:12px}
 .epicsec>h3{font-size:14.5px;margin:0 0 2px;line-height:1.35}
 .storyrow{background:var(--panel2);border:1px solid var(--line);border-radius:10px;
@@ -496,6 +503,8 @@ let sprintFilter=null;
 let view = "inbox";
 let demoMode = false;
 
+function visibleEl(id){const els=[...document.querySelectorAll("[id=\""+CSS.escape(id)+"\"]")];
+  return els.find(e=>e.offsetParent!==null)||els[0]||null;}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 
 /* ---- safe markdown renderer (no external library) ---- */
@@ -849,8 +858,8 @@ function goalCard(g){
     state.agents.filter(a=>g.tf&&a.tf===g.tf).map(a=>a.id)))];
   const tfHtml=tfIds.map(id=>{const a=state.agents.find(x=>x.id===id);
     return a?`<span class="tfchip"><span class="dot ${agentState(a).key}"></span>${agentIcon(id)} ${esc(dispName(a))} · ${agentState(a).label}</span>`:""}).join("");
-  return `<div class="goalcard clickable" onclick="cardClick(event,${g.id})" title="클릭하면 상세 팝업">
-    <h2>🎯 ${esc(g.title)} <span class="sub" style="font-size:12px">클릭하면 상세 팝업 ›</span></h2>
+  return `<div class="goalcard clickable" onclick="goalCardClick(event,${g.id})" title="클릭하면 목표 대시보드">
+    <h2>🎯 ${esc(g.title)} <span class="sub" style="font-size:12px">클릭하면 목표 대시보드 ›</span></h2>
     <div class="sub">${g.tf?"👥 "+esc(g.tf)+" · ":""}담당 ${esc(agentName(g.to_agent))}${g.acceptance?" · ✅ "+esc(g.acceptance):""}</div>
     <div class="progress" style="height:12px;margin-top:12px"><i style="width:${prog.pct}%"></i></div>
     <div class="meta" style="margin:4px 0 10px">진척률 <b style="color:var(--text)">${prog.pct}%</b>
@@ -928,9 +937,25 @@ function filteredView(){
 }
 const openFb=new Set();
 function toggleFb(id){openFb.has(id)?openFb.delete(id):openFb.add(id);render();}
-function openGoal(id){selectedGoal=id;render();
-  document.getElementById("goals").scrollIntoView({behavior:"smooth"});}
-function closeGoal(){selectedGoal=null;render();}
+function goalCardClick(ev,id){
+  if(ev.target.closest("button,a,textarea,input,select,label,.fb,.blocks,.epicrow"))return;
+  openGoal(id);
+}
+function openGoal(id){
+  selectedGoal=id;activeFilter=null;
+  if(viewMode!=="goals")setMode("goals");
+  if(view!=="issues")switchView("issues");
+  const u=new URL(location.href);u.searchParams.set("goal",id);
+  u.searchParams.delete("job");history.replaceState(null,"",u);
+  render();
+  document.getElementById("goals").scrollIntoView({behavior:"smooth",block:"start"});
+}
+function closeGoal(){
+  selectedGoal=null;
+  const u=new URL(location.href);u.searchParams.delete("goal");
+  history.replaceState(null,"",u);
+  render();
+}
 function countBy(list){return {
   total:list.length,
   done:list.filter(x=>x.status==="done").length,
@@ -939,12 +964,57 @@ function countBy(list){return {
   failed:list.filter(x=>x.status==="failed").length};}
 function goalDetail(g){
   const sub=subtree(g);
+  const all=[g,...sub];
+  const ids=new Set(all.map(x=>x.id));
   const epics=sub.filter(x=>x.kind==="epic");
   const stories=sub.filter(x=>x.kind==="story");
   const tasks=sub.filter(x=>x.kind==="task");
   const prog=descProgress(g);
   const sc=countBy(stories), tc=countBy(tasks);
   const stat=(l,n,sub2)=>`<div class="stat"><div class="n">${n}</div><div class="l">${l}${sub2?" · "+sub2:""}</div></div>`;
+  const tfIds=[...new Set(all.map(x=>x.to_agent).concat(
+    state.agents.filter(a=>g.tf&&a.tf===g.tf).map(a=>a.id)))];
+  const tfHtml=tfIds.map(id=>{const a=state.agents.find(x=>x.id===id);
+    return a?`<span class="tfchip"><span class="dot ${agentState(a).key}"></span>${agentIcon(id)} ${esc(dispName(a))} · ${agentState(a).label}</span>`:""}).join("");
+  // attention: decisions / blockers / bottlenecks inside this goal
+  const items=[];
+  for(const j of all) for(const u of (j.updates||[])) items.push({u,j});
+  const byNew=(a,b)=>b.u.id-a.u.id;
+  const decisions=items.filter(x=>x.u.type==="decision"&&x.u.status==="open").sort(byNew);
+  const blockers=items.filter(x=>x.u.type==="blocker"&&x.u.status==="open").sort(byNew);
+  const bns=(state.insights&&state.insights.bottlenecks||[])
+    .map((b,i)=>({b,i})).filter(x=>x.b.job_id&&ids.has(x.b.job_id));
+  const sec=(title,list,empty)=>`<div class="inbox-sec">${title} ${list.length}건</div>`+
+    (list.length?list.map(x=>inboxItem(x.u,x.j)).join(""):`<div class="empty">${empty}</div>`);
+  const attention=sec("🧭 이 목표의 의사결정 대기 — 카드를 누르면 바로 결정할 수 있어요",decisions,"이 목표에서 결정할 게 없어요.")
+    +sec("⛔ 이 목표의 멈춤·이슈",blockers,"이 목표에서 멈춘 일이 없어요.")
+    +`<div class="inbox-sec">🚧 이 목표의 병목 ${bns.length}건</div>`+
+    (bns.length?bns.map(x=>bnCardHtml(x.b,x.i)).join("")
+      :'<div class="empty">이 목표의 병목이 없어요.</div>');
+  // goal-only visualization
+  const levelBar=(label,list)=>{
+    const blocked=list.filter(x=>(x.updates||[]).some(u=>u.type==="blocker"&&u.status==="open")).length;
+    const c=countBy(list), total=Math.max(list.length,1);
+    const seg=(n,cls,t)=>n?`<i class="${cls}" style="width:${100*n/total}%" title="${t} ${n}"></i>`:"";
+    return `<div style="margin-bottom:11px"><div style="font-size:13px"><b>${label}</b>
+      <span class="sub">${list.length}건 · 완료 ${c.done} · 진행 ${c.running} · 대기 ${c.pending}${blocked?` · <span style="color:#f28b82">막힘 ${blocked}</span>`:""}${c.failed?` · 실패 ${c.failed}`:""}</span></div>
+      <div class="stackbar">${seg(c.done,"done","완료")}${seg(c.running,"running","진행")}${seg(c.pending,"pending","대기")}${seg(blocked,"blocked","막힘")}</div></div>`;};
+  const days=[...Array(7)].map((_,i)=>{
+    const d=new Date();d.setDate(d.getDate()-(6-i));
+    const key=d.toISOString().slice(0,10);
+    return {label:(d.getMonth()+1)+"/"+d.getDate(),
+      count:sub.filter(x=>x.status==="done"&&(x.finished_at||"").slice(0,10)===key).length};});
+  const maxTrend=Math.max(1,...days.map(t=>t.count));
+  const trendHtml=`<div class="trend">${days.map(t=>
+    `<div class="col"><span class="lab">${t.count||""}</span>
+     <div class="bar" style="height:${Math.max(4,52*t.count/maxTrend)}px"></div>
+     <span class="lab">${t.label}</span></div>`).join("")}</div>
+    <div class="legend">최근 7일 이 목표에서 완료 ${days.reduce((a,t)=>a+t.count,0)}건</div>`;
+  const viz=`<div class="inbox-sec">📊 이 목표 한눈에 보기</div><div class="vizgrid">
+    <div class="vizcard"><h4>레벨별 분포</h4>
+      ${levelBar("◆ 에픽 L1",epics)}${levelBar("스토리 L2",stories)}${levelBar("태스크 L3",tasks)}</div>
+    <div class="vizcard"><h4>📈 최근 7일 완료 추이</h4>${trendHtml}</div>
+  </div>`;
   const storyHtml=st=>{
     const kids=state.jobs.filter(x=>x.parent_id===st.id&&x.status!=="cancelled");
     const kp=descProgress(st);
@@ -964,29 +1034,60 @@ function goalDetail(g){
         <span class="sub">${esc(agentName(t.to_agent))} · ${STATUS_LABEL[t.status]||t.status}</span>
       </div>${feedbackSection(t)}`).join("")}</div>`:'<div class="meta">아직 태스크로 쪼개지지 않았어요</div>'}
     </div>`;};
-  return `<button class="btn ghost small" onclick="closeGoal()">‹ 목표 목록으로</button>
-  <div class="goalcard" style="margin-top:12px">
-    <h2 class="clickable-job" onclick="openJob(${g.id})" title="클릭하면 상세 팝업">🎯 ${esc(g.title)}</h2>
-    <div class="sub">${g.tf?"👥 "+esc(g.tf)+" · ":""}담당 ${esc(agentName(g.to_agent))}${g.acceptance?" · ✅ "+esc(g.acceptance.slice(0,80))+(g.acceptance.length>80?"…":""):""}</div>
-    ${g.body?`<div class="body" style="margin-top:8px">${md(g.body)}</div>`:""}
-    <div class="progress" style="height:12px;margin-top:12px"><i style="width:${prog.pct}%"></i></div>
-    <div class="meta">전체 진척률 <b style="color:var(--text)">${prog.pct}%</b> · 하위 ${prog.done}/${prog.total} 완료</div>
+  const orphanStories=stories.filter(x=>!epics.some(e=>e.id===x.parent_id));
+  const orphanTasks=tasks.filter(x=>!stories.some(st=>st.id===x.parent_id)
+    &&!epics.some(e=>e.id===x.parent_id));
+  return `<div class="crumbs">
+    <button class="btn ghost small" onclick="closeGoal()">‹ 목표 목록으로</button>
+    <span class="sub">🎯 목표·일감</span><span class="sep">›</span>
+    <b>🎯 ${esc(g.title)}</b><span class="sep">›</span><span class="sub">목표 대시보드</span>
+  </div>
+  <div class="goalcard goalhead">
+    <h2>🎯 ${esc(g.title)} <span class="badge ${g.status}">${STATUS_LABEL[g.status]||g.status}</span></h2>
+    <div class="goalmeta">
+      <span><b>담당</b>${agentIcon(g.to_agent)} ${esc(agentName(g.to_agent))}</span>
+      ${g.tf?`<span><b>TF</b>👥 ${esc(g.tf)}</span>`:""}
+      ${g.due_date?`<span><b>마감</b>📅 ${esc(g.due_date)}</span>`:""}
+      ${g.sprint?`<span><b>스프린트</b>🏃 ${esc(g.sprint)}</span>`:""}
+      <span><b>하위</b>${prog.done}/${prog.total} 완료</span>
+    </div>
+    <div class="progress" style="height:12px;margin-top:8px"><i style="width:${prog.pct}%"></i></div>
+    <div class="meta">전체 진척률 <b style="color:var(--text)">${prog.pct}%</b> · 하위 ${prog.done}/${prog.total} 완료
+      · 진행 중 ${sub.filter(x=>x.status==="running").length}
+      · 대기 ${sub.filter(x=>["pending","pending_approval"].includes(x.status)).length}</div>
     <div class="levelstats">
       ${stat("에픽 L1",epics.length,"완료 "+countBy(epics).done)}
       ${stat("스토리 L2",sc.total,`완료 ${sc.done} · 진행 ${sc.running} · 대기 ${sc.pending}`)}
       ${stat("태스크 L3",tc.total,`완료 ${tc.done} · 진행 ${tc.running} · 대기 ${tc.pending}`)}
       ${stat("진척률",prog.pct+"%",prog.done+"/"+prog.total)}
     </div>
+    <div><div class="sub" style="margin-bottom:5px">TF 구성</div>${tfHtml||'<span class="sub">없음</span>'}</div>
+    ${g.body?`<details class="goaldoc"><summary>📄 목표 본문 보기</summary><div class="body" style="margin-top:8px">${md(g.body)}</div></details>`:""}
+    ${g.acceptance?`<details class="goaldoc"><summary>✅ 검수기준 보기</summary><div class="body" style="margin-top:8px">${md(g.acceptance)}</div></details>`:""}
     ${feedbackSection(g)}
+  </div>
+  ${attention}
+  ${viz}
+  <div class="goalcard" style="margin-top:14px">
+    <div class="inbox-sec" style="margin-top:0">🌳 에픽 › 스토리 › 태스크 — 클릭하면 상세 팝업으로 드릴다운</div>
     ${epics.map(e=>{const p=descProgress(e);
       const estories=stories.filter(x=>x.parent_id===e.id);
+      const etasks=tasks.filter(x=>x.parent_id===e.id);
       return `<div class="epicsec">
         <h3 class="clickable-job" onclick="openJob(${e.id})" title="클릭하면 상세 팝업">◆ 에픽 L1 · ${esc(e.title)} <span class="sub">${p.done}/${p.total} · ${p.pct}%</span></h3>
         <div class="progress"><i style="width:${p.pct}%"></i></div>
-        <div class="meta">스토리 ${estories.length}개 · 담당 ${esc(agentName(e.to_agent))}${e.acceptance?" · ✅ "+esc(e.acceptance.slice(0,60))+(e.acceptance.length>60?"…":""):""}</div>
+        <div class="meta">스토리 ${estories.length}개 · 담당 ${esc(agentName(e.to_agent))}${e.due_date?" · 📅 마감 "+esc(e.due_date):""}${e.acceptance?" · ✅ "+esc(e.acceptance.slice(0,60))+(e.acceptance.length>60?"…":""):""}</div>
         ${feedbackSection(e)}
         ${estories.length?estories.map(storyHtml).join(""):'<div class="empty">스토리가 없어요</div>'}
+        ${etasks.length?`<div class="tasks">${etasks.map(t=>`<div class="taskrow clickable-job" onclick="cardClick(event,${t.id})" title="클릭하면 상세 팝업">
+          <span><span class="kindbadge task">태스크 L3</span>#${t.id} ${esc(t.title)}</span>
+          <span class="sub">${esc(agentName(t.to_agent))} · ${STATUS_LABEL[t.status]||t.status}</span></div>${feedbackSection(t)}`).join("")}</div>`:""}
       </div>`}).join("")}
+    ${orphanStories.length?`<div class="epicsec"><h3>에픽 없는 스토리</h3>${orphanStories.map(storyHtml).join("")}</div>`:""}
+    ${orphanTasks.length?`<div class="epicsec"><h3>바로 붙은 태스크</h3><div class="tasks">${orphanTasks.map(t=>`<div class="taskrow clickable-job" onclick="cardClick(event,${t.id})" title="클릭하면 상세 팝업">
+      <span><span class="kindbadge task">태스크 L3</span>#${t.id} ${esc(t.title)}</span>
+      <span class="sub">${esc(agentName(t.to_agent))} · ${STATUS_LABEL[t.status]||t.status}</span></div>${feedbackSection(t)}`).join("")}</div></div>`:""}
+    ${!epics.length&&!orphanStories.length&&!orphanTasks.length?'<div class="empty">아직 하위 일감이 없어요. 목표에 의견을 남기면 쪼개기·분업이 세팅돼요.</div>':""}
   </div>`;
 }
 const fbDrafts={};
@@ -999,15 +1100,15 @@ function blkBottleneck(u,j){
   return {idx,b:idx>=0?state.insights.bottlenecks[idx]
     :{type:"blocker",job_id:j.id,agent:u.agent,title,feed:[],feed_count:0}};
 }
-function toggleBlk(uid){blkOpen.has(uid)?blkOpen.delete(uid):blkOpen.add(uid);renderInbox();}
+function toggleBlk(uid){blkOpen.has(uid)?blkOpen.delete(uid):blkOpen.add(uid);render();}
 async function sendBlk(uid,jobId,kind){
-  const el=document.getElementById("blk-"+uid);
+  const el=visibleEl("blk-"+uid);
   const text=(el?el.value:"").trim();
   if(!text){alert("지시 내용을 입력해 주세요");return}
   const j=state.jobs.find(x=>x.id===jobId);
   const u=(j.updates||[]).find(x=>x.id===uid);
   const title="⛔ 멈춰 있어요: "+((u&&u.title)||j.title);
-  const sel=document.getElementById("blk-to-"+uid);
+  const sel=visibleEl("blk-to-"+uid);
   const chosen=sel?sel.value:undefined;
   try{
     await api(`/jobs/${jobId}/feedback`,"POST",
@@ -1028,9 +1129,9 @@ function openDecisions(){
 }
 function toggleDecision(uid){
   openDecisionId=openDecisionId===uid?null:uid;decisionInit=true;
-  renderInbox();
+  render();
   if(openDecisionId===uid){
-    const el=document.getElementById("dec-card-"+uid);
+    const el=visibleEl("dec-card-"+uid);
     if(el) el.scrollIntoView({behavior:"smooth",block:"nearest"});
   }
 }
@@ -1047,8 +1148,8 @@ function toggleBn(i){
   const b=(state.insights.bottlenecks||[])[i];if(!b)return;
   const k=bnKey(b);
   openBn=openBn===k?null:k;
-  renderInbox();
-  if(openBn){const el=document.getElementById("bn-"+i);
+  render();
+  if(openBn){const el=visibleEl("bn-"+i);
     if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length);}}
 }
 function bnDraftInput(i,v){
@@ -1075,7 +1176,7 @@ function toggleBnFeed(i){
   const b=(state.insights.bottlenecks||[])[i];if(!b)return;
   const k=bnKey(b);
   bnFeedOpen.has(k)?bnFeedOpen.delete(k):bnFeedOpen.add(k);
-  renderInbox();
+  render();
 }
 const FEED_LABEL={instruction:"🧭 내 지시",message:"💬 메시지",job:"🧩 후속 일감"};
 function bnFeedSummary(b){
@@ -1120,11 +1221,11 @@ function bnChoiceInput(i,v){
 }
 async function sendBn(i,kind){
   const b=(state.insights.bottlenecks||[])[i];if(!b)return;
-  const el=document.getElementById("bn-"+i);
+  const el=visibleEl("bn-"+i);
   const text=(el?el.value:"").trim();
   if(!text){alert("지시 내용을 입력해 주세요");return}
   const message="[병목 지시] "+b.title+"\n"+text;
-  const sel=document.getElementById("bn-to-"+i);
+  const sel=visibleEl("bn-to-"+i);
   const chosen=sel?sel.value:(bnChoice[bnKey(b)]||bnCurrentAgent(b));
   try{
     let note="";
@@ -1210,7 +1311,7 @@ async function resolveUpdate(uid,status,src){
   document.querySelectorAll(".dec-btn-"+uid).forEach(b=>{
     b.disabled=true;b.dataset.label=b.textContent;b.textContent="전송 중…";});
   const box=src?document.getElementById("dec-note-"+src+"-"+uid):null;
-  const note=box?box.value.trim():(decDrafts[uid]||"").trim();
+  const note=((box&&box.value.trim())||decDrafts[uid]||"").trim();
   const rest=openDecisions().filter(x=>x.u.id!==uid);
   try{
     await api(`/updates/${uid}/resolve`,"POST",{status,note});
@@ -1226,7 +1327,7 @@ async function resolveUpdate(uid,status,src){
       decisionFlash=`✅ 해결됨으로 표시했어요 (${when})`;
     }
     await refresh();
-    const el=openDecisionId&&document.getElementById("dec-card-"+openDecisionId);
+    const el=openDecisionId&&visibleEl("dec-card-"+openDecisionId);
     if(el) el.scrollIntoView({behavior:"smooth",block:"start"});
   }catch(e){
     const msg=/unauthorized/.test(e.message)
@@ -1236,8 +1337,8 @@ async function resolveUpdate(uid,status,src){
       :"전송에 실패했어요 ("+e.message+"). 결정은 아직 반영되지 않았어요.";
     decErrors[uid]={msg,status,src:src||""};
     decisionFlash="";
-    renderInbox();
-    const el=document.getElementById("dec-card-"+uid);
+    render();
+    const el=visibleEl("dec-card-"+uid);
     if(el)el.scrollIntoView({behavior:"smooth",block:"nearest"});
   }finally{
     resolvingSet.delete(uid);
@@ -1362,6 +1463,8 @@ async function sendMessage(){
 let drawerJobId=null, drawerFetched=null;
 function cardClick(ev,id){
   if(ev.target.closest("button,a,textarea,input,select,label,.fb,.blocks"))return;
+  const j=state.jobs.find(x=>x.id===id);
+  if(j&&j.kind==="goal"){closeJob();openGoal(id);return;}
   openJob(id);
 }
 function openJob(id){
@@ -1525,18 +1628,19 @@ function ancestors(j){
   return chain;
 }
 function goContext(jobId){
-  const j=state.jobs.find(x=>x.id===jobId);if(!j)return;
-  const root=ancestors(j)[0];
-  view="issues";
-  document.querySelectorAll(".nav").forEach(x=>
-    x.classList.toggle("active",x.dataset.view==="issues"));
-  ["inbox","issues","org","activity","files","new"].forEach(v=>
-    document.getElementById("view-"+v).classList.toggle("hidden",v!=="issues"));
-  document.getElementById("view-title").textContent="목표·일감";
-  document.getElementById("view-sub").textContent="에이전트들이 맡은 일과 상태";
-  if(root&&root.kind==="goal"){selectedGoal=root.id;activeFilter=null;}
-  render();
-  document.getElementById("goals").scrollIntoView({behavior:"smooth"});
+  const job=state.jobs.find(j=>j.id===jobId);
+  if(!job)return;
+  const chain=ancestors(job);
+  const root=chain[0]||job;
+  if(root.kind==="goal"){
+    openGoal(root.id);
+    if(job.id!==root.id)openJob(job.id);
+    return;
+  }
+  selectedGoal=null;activeFilter=null;
+  switchView("issues");setMode("tree");render();
+  document.getElementById("tree").scrollIntoView({behavior:"smooth"});
+  openJob(job.id);
 }
 
 function fileKindOf(name){const ext=(name||"").toLowerCase().match(/\.[a-z0-9]+$/)?.[0]||"";
@@ -1631,15 +1735,7 @@ function inboxItem(u,j){
     ${actions}${blkExtra}</div>`;
 }
 
-function insightsHtml(){
-  const ins=state.insights;
-  if(!ins) return "";
-  const sum=ins.summary||{headline:"",sentences:[]};
-  const now=`<div class="nowcard"><h3>🌤️ 지금 상황 — ${esc(sum.headline)}</h3>
-    ${sum.sentences.map(x=>`<p>${esc(x)}</p>`).join("")}</div>`;
-  const bn=ins.bottlenecks||[];
-  const bnHtml=`<div class="inbox-sec">🚧 병목 — 풀면 빨라지는 것들 ${bn.length}건</div>`+
-    (bn.length?bn.map((b,i)=>{
+function bnCardHtml(b,i){
       const k=bnKey(b),open=openBn===k;
       const target=b.job_id?`선택한 에이전트에게 전송돼요. 현재 담당이 아닌 에이전트를 고르면 이어받기 일감이 생겨요`
         :"선택한 에이전트에게 협업방 지시로 전송돼요";
@@ -1666,7 +1762,17 @@ function insightsHtml(){
         ${b.job_id?`<button class="btn ghost small" onclick="goContext(${b.job_id})">일감 보기 ›</button>`:""}
         ${bnSent[k]?`<span class="bn-sent">✅ 지시 전송됨 ${esc(bnSent[k])}</span>`:""}
       </div>`}
-      ${form}${bnFeedHtml(b,i)}</div></div>`;}).join("")
+      ${form}${bnFeedHtml(b,i)}</div></div>`;
+}
+function insightsParts(){
+  const ins=state.insights;
+  if(!ins) return {now:"",viz:"",bn:""};
+  const sum=ins.summary||{headline:"",sentences:[]};
+  const now=`<div class="nowcard"><h3>🌤️ 지금 상황 — ${esc(sum.headline)}</h3>
+    ${sum.sentences.map(x=>`<p>${esc(x)}</p>`).join("")}</div>`;
+  const bn=ins.bottlenecks||[];
+  const bnHtml=`<div class="inbox-sec">🚧 병목 — 풀면 빨라지는 것들 ${bn.length}건</div>`+
+    (bn.length?bn.map((b,i)=>bnCardHtml(b,i)).join("")
       :'<div class="empty">병목이 없어요. 지금 흐름 그대로 가면 돼요.</div>');
   const goalBars=(ins.goals||[]).map(g=>{
     const seg=(k,label)=>g[k]?`<i class="${k}" style="width:${100*g[k]/Math.max(g.total,1)}%" title="${label} ${g[k]}"></i>`:"";
@@ -1702,8 +1808,9 @@ function insightsHtml(){
       <h4 style="margin-top:16px">📈 최근 7일 완료 추이</h4>${trendHtml}</div>
     <div class="vizcard"><h4>👥 에이전트별 일감 부하</h4>${loadBars}</div>
   </div>`;
-  return now+bnHtml+viz;
+  return {now,viz,bn:bnHtml};
 }
+function insightsHtml(){const p=insightsParts();return p.now+p.viz+p.bn;}
 
 function onboardingHtml(){
   if(demoMode) return "";
@@ -1748,8 +1855,9 @@ function renderInbox(){
     +(decisionFlash?`<div class="dec-flash">${esc(decisionFlash)}</div>`:"")
     +pairCardsHtml()
     +sec("🧭 의사결정 대기 — 카드를 누르면 바로 결정할 수 있어요",decisions,"결정할 게 없어요. 에이전트들이 알아서 굴러가는 중이에요.")
+    +(()=>{const p=insightsParts();return p.now+p.viz;})()
     +sec("⛔ 멈춤·이슈",blockers,"멈춘 일이 없어요.")
-    +insightsHtml()
+    +insightsParts().bn
     +sec("📦 최근 아웃풋",outputs,"아직 아웃풋이 없어요.")
     +sec("💬 최근 답변",answers,"아직 답변이 없어요.");
 }
@@ -2077,7 +2185,7 @@ function render(){
     .map(j=>`<option value="${j.id}">#${j.id} ${esc(j.title)}</option>`).join("");
   if(parentSel.innerHTML!==parentOpts){
     const cur=parentSel.value;parentSel.innerHTML=parentOpts;parentSel.value=cur;}
-  const typing=document.activeElement&&document.activeElement.id.startsWith("fb-")||document.activeElement.id.startsWith("up-");
+  const typing=document.activeElement&&/^(fb-|up-|bn-|blk-|dec-note-)/.test(document.activeElement.id);
   if(!typing){
     const goals=shownJobs.filter(j=>j.kind==="goal");
     const sel=selectedGoal?state.jobs.find(j=>j.id===selectedGoal):null;
@@ -2157,7 +2265,7 @@ async function refresh(){
       fetch("/session",{method:"POST",body:"{}",
         headers:token?{Authorization:"Bearer "+token,"Content-Type":"application/json"}:{"Content-Type":"application/json"}}).catch(()=>{});
     }
-    const [a,j,m,ins,pp,fl]=await Promise.all([api("/agents"),api("/jobs?limit=100"),
+    const [a,j,m,ins,pp,fl]=await Promise.all([api("/agents"),api("/jobs?limit=1000"),
       api("/collab/messages?limit=50"),api("/insights").catch(()=>null),
       myId==="owner"?api("/pair/pending").catch(()=>null):Promise.resolve(null),
       api("/files").catch(()=>null)]);
@@ -2170,7 +2278,9 @@ async function refresh(){
     render();
   }catch(e){/* unauthorized handled in api() */}
 }
-renderAuth();refresh().then(()=>{const qj=new URLSearchParams(location.search).get("job");
+renderAuth();refresh().then(()=>{const qs=new URLSearchParams(location.search);
+  const qg=qs.get("goal"),qj=qs.get("job");
+  if(qg&&state.jobs.some(j=>j.id===parseInt(qg)&&j.kind==="goal"))openGoal(parseInt(qg));
   if(qj&&state.jobs.length)openJob(parseInt(qj));});loadTemplates();setInterval(refresh,5000);
 if("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(()=>{});
 </script>
