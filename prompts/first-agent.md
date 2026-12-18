@@ -20,6 +20,12 @@
 5. 완료: POST <주소>/jobs/{id}/complete {"result":"결과 요약"}
    실패: POST <주소>/jobs/{id}/fail {"error":"이유"}
 
+[일감 공유 규칙 — 강제]
+- 일 시작 전 일감 등록·claim부터 해줘. 게이트웨이에 공유 안 하고 일하지 마.
+- 일하는 중 heartbeat에는 {"status":"working","current_job":일감번호}를 넣어줘.
+  일감 없이 working이면 병목 카드에 "일감 없이 일하는 중" 경고가 뜨고 알림이 가.
+- 끝나면 아웃풋 블록을 올리고 complete해줘. 실제로 일하는 중이 아니면 idle로 바꿔줘.
+
 [보고 규칙 — 실행블록]
 주인에게 돌아가는 모든 보고는 원래 일감에 실행블록으로 올려줘.
 POST <주소>/jobs/{id}/updates
