@@ -475,6 +475,13 @@ main{width:100%}
   #drawer{width:100%;max-width:100vw}
   input,select,textarea{max-width:100%}
 }
+
+.btn:active{transform:scale(.97)}
+.btn-pressed{outline:2px solid var(--accent,#8ab4f8);outline-offset:1px}
+.toast-banner{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;
+  z-index:95;background:#1d3a24;color:#c8f7d4;border:1px solid #2f6b3f;
+  border-radius:12px;padding:12px 18px;font-size:15px;max-width:min(92vw,480px);
+  box-shadow:0 8px 30px rgba(0,0,0,.45);display:none;text-align:center}
 </style>
 </head>
 <body>
@@ -991,7 +998,7 @@ async function startAgentPairing(){
   }catch(e){box.innerHTML=`<div class="sub">연결 요청 실패: ${esc(e.message)}
     <button class="btn ghost small" onclick="startAgentPairing()">다시 시도</button></div>`;}
 }
-function login(){token=document.getElementById("tok").value.trim();localStorage.setItem("gw_token",token);authNotice="";renderAuth();refresh()}
+function login(){if(needInput("tok","토큰을 입력해 주세요"))return;token=document.getElementById("tok").value.trim();localStorage.setItem("gw_token",token);authNotice="";renderAuth();refresh()}
 async function logout(){
   try{await fetch("/logout",{method:"POST",
     headers:token?{Authorization:"Bearer "+token}:{}})}catch(e){}
@@ -1003,7 +1010,7 @@ async function logout(){
 async function decidePair(code,approve){
   try{
     await api(approve?"/pair/approve":"/pair/reject","POST",{code});
-    refresh();
+    toast(approve?"✅ 연결을 승인했어요":"↩️ 연결을 반려했어요");refresh();
   }catch(e){alert("실패: "+e.message)}
 }
 function pairCardsHtml(){
@@ -1390,7 +1397,7 @@ function goDecisions(){
 }
 function bnKey(b){return [b.type,b.job_id||"",b.agent||"",b.title].join("|");}
 function toggleBn(i){
-  const b=(state.insights.bottlenecks||[])[i];if(!b)return;
+  const b=(state.insights.bottlenecks||[])[i];if(!b){alert("목록이 바뀌었어요. 새로고침 후 다시 눌러 주세요.");refresh();return}
   const k=bnKey(b);
   openBn=openBn===k?null:k;
   render();
@@ -1418,7 +1425,7 @@ function bnAgentOptions(b){
     .sort((x,y)=>(y.id===cur)-(x.id===cur)||rank(x)-rank(y)||x.name.localeCompare(y.name))
     .map(a=>`<option value="${a.id}" ${a.id===sel?"selected":""}>${esc(dispName(a))} · ${agentState(a).label}${a.id===cur?" (현재 담당)":""}</option>`).join("");}
 function toggleBnFeed(i){
-  const b=(state.insights.bottlenecks||[])[i];if(!b)return;
+  const b=(state.insights.bottlenecks||[])[i];if(!b){alert("목록이 바뀌었어요. 새로고침 후 다시 눌러 주세요.");refresh();return}
   const k=bnKey(b);
   bnFeedOpen.has(k)?bnFeedOpen.delete(k):bnFeedOpen.add(k);
   render();
@@ -1466,7 +1473,7 @@ function bnReassignInput(i,v){
   const b=(state.insights.bottlenecks||[])[i];if(b)bnReassignChoice[bnKey(b)]=v;
 }
 async function mergeDuplicate(i){
-  const b=(state.insights.bottlenecks||[])[i];if(!b)return;
+  const b=(state.insights.bottlenecks||[])[i];if(!b){alert("목록이 바뀌었어요. 새로고침 후 다시 눌러 주세요.");refresh();return}
   if(!confirm("#"+b.job_id+"를 #"+b.duplicate_of+"로 병합할까요? "
     +"실행블록·메시지·하위 일감이 옮겨지고 #"+b.job_id+"는 취소돼요."))return;
   try{await api(`/jobs/${b.job_id}/merge`,"POST",{into_id:b.duplicate_of});
@@ -1474,21 +1481,21 @@ async function mergeDuplicate(i){
   }catch(e){alert("병합 실패: "+e.message)}
 }
 async function dismissDuplicate(i){
-  const b=(state.insights.bottlenecks||[])[i];if(!b)return;
+  const b=(state.insights.bottlenecks||[])[i];if(!b){alert("목록이 바뀌었어요. 새로고침 후 다시 눌러 주세요.");refresh();return}
   try{await api(`/jobs/${b.job_id}/duplicate-dismiss`,"POST",
       {other_id:b.duplicate_of});
     await refresh();
   }catch(e){alert("실패: "+e.message)}
 }
 async function cancelOrphan(i){
-  const b=(state.insights.bottlenecks||[])[i];if(!b)return;
+  const b=(state.insights.bottlenecks||[])[i];if(!b){alert("목록이 바뀌었어요. 새로고침 후 다시 눌러 주세요.");refresh();return}
   if(!confirm("후속 일감 #"+b.job_id+"를 취소할까요?"))return;
   try{await api(`/jobs/${b.job_id}/cancel`,"POST",{});
     await refresh();
   }catch(e){alert("취소 실패: "+e.message)}
 }
 async function reassignPending(i){
-  const b=(state.insights.bottlenecks||[])[i];if(!b)return;
+  const b=(state.insights.bottlenecks||[])[i];if(!b){alert("목록이 바뀌었어요. 새로고침 후 다시 눌러 주세요.");refresh();return}
   const sel=visibleEl("bn-reassign-"+i);
   const target=sel?sel.value:(bnReassignChoice[bnKey(b)]||b.suggested_agent);
   if(!target){alert("재배정 받을 에이전트를 골라주세요");return}
@@ -1504,7 +1511,7 @@ function bnChoiceInput(i,v){
   const b=(state.insights.bottlenecks||[])[i];if(b)bnChoice[bnKey(b)]=v;
 }
 async function sendBn(i,kind){
-  const b=(state.insights.bottlenecks||[])[i];if(!b)return;
+  const b=(state.insights.bottlenecks||[])[i];if(!b){alert("목록이 바뀌었어요. 새로고침 후 다시 눌러 주세요.");refresh();return}
   const el=visibleEl("bn-"+i);
   const text=(el?el.value:"").trim();
   if(!text){alert("지시 내용을 입력해 주세요");return}
@@ -1599,6 +1606,8 @@ async function resolveUpdate(uid,status,src){
   const rest=openDecisions().filter(x=>x.u.id!==uid);
   try{
     await api(`/updates/${uid}/resolve`,"POST",{status,note});
+    document.querySelectorAll("#dec-card-"+uid).forEach(el=>el.remove());
+    toast(status==="approved"?"✅ 승인했어요":status==="rejected"?"↩️ 반려했어요":"✅ 해결됨으로 표시했어요");
     delete decDrafts[uid];delete decErrors[uid];
     const when=new Date().toLocaleTimeString("ko-KR",
       {hour:"2-digit",minute:"2-digit"});
@@ -1636,7 +1645,7 @@ async function downloadFile(uid,name){
   if(!r.ok){alert("다운로드 실패");return}
   const blob=await r.blob();
   const a=document.createElement("a");
-  a.href=URL.createObjectURL(blob);a.download=name;a.click();
+  a.href=URL.createObjectURL(blob);a.download=name;a.click();toast("⬇️ 다운로드를 시작했어요");
   URL.revokeObjectURL(a.href);
 }
 function feedbackSection(j){
@@ -1686,11 +1695,11 @@ async function sendFeedback(id,kind){
   if(!message){alert("피드백 내용을 입력해 주세요");return}
   try{
     await api(`/jobs/${id}/feedback`,"POST",{message,kind});
-    delete fbDrafts[id];refresh();
+    delete fbDrafts[id];toast("✅ 의견을 보냈어요");refresh();
   }catch(e){alert("실패: "+e.message)}
 }
 async function jobAction(id,action){
-  try{await api(`/jobs/${id}/${action}`,"POST",{});refresh()}
+  try{await api(`/jobs/${id}/${action}`,"POST",{});toast("✅ 처리했어요");refresh()}
   catch(e){alert("실패: "+e.message)}
 }
 let dupPendingPayload=null;
@@ -1760,6 +1769,8 @@ async function createJob(){
     }else alert("실패: "+e.message)}
 }
 async function registerAgent(){
+  if(needInput("ag-id","에이전트 ID를 입력해 주세요"))return;
+  if(needInput("ag-name","에이전트 이름을 입력해 주세요"))return;
   const payload={id:document.getElementById("ag-id").value.trim(),
     name:document.getElementById("ag-name").value.trim(),
     icon:document.getElementById("ag-icon").value.trim()||"🤖",
@@ -1779,10 +1790,10 @@ async function registerAgent(){
 }
 async function sendMessage(){
   const body=document.getElementById("msg-body").value.trim();
-  if(!body)return;
+  if(!body){alert("메시지 내용을 입력해 주세요");document.getElementById("msg-body").focus();return}
   const to=document.getElementById("msg-to").value||null;
   try{await api("/collab/messages","POST",{to_agent:to,body});
-    document.getElementById("msg-body").value="";refresh()}
+    document.getElementById("msg-body").value="";toast("✅ 메시지를 보냈어요");refresh()}
   catch(e){alert("실패: "+e.message)}
 }
 
@@ -1880,7 +1891,7 @@ async function sendDrawerFeedback(id,kind){
   if(!message){alert("의견 내용을 입력해 주세요");return}
   try{
     await api(`/jobs/${id}/feedback`,"POST",{message,kind});
-    delete fbDrafts[id];await refresh();renderDrawer(true);
+    delete fbDrafts[id];toast("✅ 의견을 보냈어요");await refresh();renderDrawer(true);
   }catch(e){alert("전송에 실패했어요. 잠시 후 다시 시도해주세요. ("+e.message+")")}
 }
 function renderDrawer(force){
@@ -2415,7 +2426,7 @@ async function downloadExport(path,name){
   if(!r.ok){alert("내보내기 실패");return}
   const blob=await r.blob();
   const a=document.createElement("a");
-  a.href=URL.createObjectURL(blob);a.download=name;a.click();
+  a.href=URL.createObjectURL(blob);a.download=name;a.click();toast("⬇️ 다운로드를 시작했어요");
   URL.revokeObjectURL(a.href);
 }
 async function copyMermaid(btn){
@@ -2489,7 +2500,7 @@ async function copyText(text,btn){
 }
 let lastConnect={};
 function copyConnect(key,btn){
-  const c=lastConnect[key];if(c)copyText(connectPrompt(c.id,c.name,c.token),btn);
+  const c=lastConnect[key];if(c)copyText(connectPrompt(c.id,c.name,c.token),btn);else alert("복사할 연결 정보가 없어요. 에이전트를 먼저 등록해 주세요.");
 }
 async function loadTemplates(){
   try{
@@ -2835,6 +2846,33 @@ function render(){
     "업데이트 "+new Date().toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
 }
 
+
+/* ---- 버튼 반응 보장: 탭 중 자동 새로고침이 DOM을 갈아엎어 클릭이
+   사라지는 것을 막고, 모든 클릭에 즉시 시각 반응과 성공 토스트를 준다 ---- */
+let _pointerDown=false,_lastInteractAt=0;
+document.addEventListener("pointerdown",()=>{_pointerDown=true;_lastInteractAt=Date.now()},{capture:true,passive:true});
+["pointerup","pointercancel"].forEach(t=>document.addEventListener(t,()=>{
+  _pointerDown=false;_lastInteractAt=Date.now()},{capture:true,passive:true}));
+document.addEventListener("click",e=>{
+  _lastInteractAt=Date.now();
+  const el=e.target.closest&&e.target.closest("button,.clickable,.nav,[onclick]");
+  if(!el)return;
+  el.classList.add("btn-pressed");
+  setTimeout(()=>el.classList&&el.classList.remove("btn-pressed"),350);
+},{capture:true});
+function toast(msg){
+  let b=document.getElementById("toast-banner");
+  if(!b){b=document.createElement("div");b.id="toast-banner";
+    b.className="toast-banner";b.setAttribute("role","status");
+    document.body.appendChild(b);}
+  b.textContent=msg;b.style.display="block";
+  clearTimeout(b._t);b._t=setTimeout(()=>{b.style.display="none"},3200);
+}
+function needInput(id,msg){
+  const el=document.getElementById(id);
+  if(el&&el.value.trim())return false;
+  alert(msg);if(el)el.focus();return true;
+}
 async function refresh(){
   // On Tailscale the owner auto-login wins over any stored token, so
   // feedback is authored as the owner, not as an agent.
@@ -3204,7 +3242,7 @@ graphCfgSyncUI();bindGraphPointer();setGraphTool("select");
 renderAuth();refresh().then(()=>{const qs=new URLSearchParams(location.search);
   const qg=qs.get("goal"),qj=qs.get("job");
   if(qg&&state.jobs.some(j=>j.id===parseInt(qg)&&j.kind==="goal"))openGoal(parseInt(qg));
-  if(qj&&state.jobs.length)openJob(parseInt(qj));});loadTemplates();setInterval(refresh,5000);
+  if(qj&&state.jobs.length)openJob(parseInt(qj));});loadTemplates();setInterval(()=>{if(_pointerDown||Date.now()-_lastInteractAt<1500)return;refresh()},5000);
 if("serviceWorker" in navigator){let swReloaded=false;
   navigator.serviceWorker.addEventListener("controllerchange",()=>{
     if(swReloaded||document.activeElement&&/TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName))return;
