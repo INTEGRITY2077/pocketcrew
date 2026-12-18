@@ -15,7 +15,7 @@
 | GET | `/agents` | 에이전트 목록 (온라인 여부, `machine` 약어, `decision_waiting` 열린 결정 수, `usage` 일/주/월/년 토큰 합계 포함) |
 | POST | `/agents` | 에이전트 등록 + 토큰 발급 (Owner 전용) |
 | PATCH | `/agents/{id}` | 에이전트 정보 수정 (Owner 전용) |
-| POST | `/agents/heartbeat` | 상태 신호 `{status, current_job}`. 토큰 사용량은 `{tokens_delta, report_id}`를 함께 보내면 집계됨 |
+| POST | `/agents/heartbeat` | 상태 신호 `{status, current_job}`. 생략한 필드는 이전 값 유지. 일하는 중인데 현재 일감이 없으면 응답에 `warning: working_without_job`과 공유 요청 메시지가 오고, 병목 카드·협업방 알림이 감(반복 시 코디네이터에게도). 토큰 사용량은 `{tokens_delta, report_id}`를 함께 보내면 집계됨 |
 | POST | `/usage` | 토큰 사용량 증분 보고 `{tokens_delta, report_id}` — `report_id`가 같으면 중복 집계 안 됨 |
 | GET | `/jobs` | 일감 목록 (`to_agent`, `from_agent`, `status`, `since_id`, `limit`). 각 일감에 `feedback`, `updates` 배열 포함 |
 | POST | `/jobs` | 일감 생성 (아래 필드 참고) |

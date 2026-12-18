@@ -22,6 +22,12 @@
   3. GET <주소>/collab/messages?since_id=<마지막으로 본 번호>
 - 새 일감이 있으면 claim하고, 시작했다는 진행 상황 블록을 올려줘.
 
+[일감 공유 규칙 — 강제]
+- 일 시작 전 일감 등록·claim부터 해줘. 게이트웨이에 공유 안 하고 일하지 마.
+- 일하는 중 heartbeat에는 {"status":"working","current_job":일감번호}를 넣어줘.
+  일감 없이 working이면 병목 경고와 알림이 가.
+- 끝나면 아웃풋 블록을 올리고 complete해줘.
+
 [보고 규칙 — 실행블록]
 주인에게 돌아가는 모든 보고는 원래 일감에 실행블록으로 올려줘.
 POST <주소>/jobs/{id}/updates

@@ -16,7 +16,9 @@
   --amber:#f9ab00; --red:#ea4335; --blue:#4285f4;
 }
 *{box-sizing:border-box}
+html,body{max-width:100%;overflow-x:hidden}
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text);display:flex;min-height:100vh}
+img,video{max-width:100%}
 aside{width:228px;flex:0 0 228px;background:#101318;border-right:1px solid var(--line);padding:18px 14px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh;overflow-y:auto}
 .logo{display:flex;align-items:center;gap:10px;padding:2px 8px 16px}
 .logo .mark{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,var(--accent),#00bfa5);display:grid;place-items:center;font-size:16px}
@@ -54,6 +56,9 @@ aside{width:228px;flex:0 0 228px;background:#101318;border-right:1px solid var(-
 .pill.blocked,.pill.error{color:#f28b82;border-color:#4a2320;background:#221414}
 .pill.offline{color:var(--muted)}
 .pill.decision{color:#f9ab78;border-color:#4a2c14;background:#221610}
+.pill.warning{color:#fdd663;border-color:#5c4a12;background:#26200d}
+.side-agent .warn{color:#fdd663;font-size:11px;font-weight:700}
+.unshared{color:#fdd663;font-weight:700}
 .inbox-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:2px 0 12px}
 .inbox-head h2{font-size:19px;margin:0}
 .inbox-sec{margin:18px 0 8px;font-size:13px;color:var(--muted);letter-spacing:.04em}
@@ -71,11 +76,37 @@ aside{width:228px;flex:0 0 228px;background:#101318;border-right:1px solid var(-
   display:flex;align-items:center;gap:6px;padding:6px 0;margin-bottom:8px}
 .file-preview-head .ttl{flex:1;min-width:0;white-space:nowrap;overflow:hidden;
   text-overflow:ellipsis;font-weight:650;font-size:13.5px}
-.file-preview video,.file-preview img{max-width:100%;border-radius:10px}
+.file-preview{max-height:72vh;overflow:auto}
+.file-preview video,.file-preview img{max-width:100%;max-height:60vh;border-radius:10px}
 .file-preview pre{white-space:pre-wrap;word-break:break-word;margin:0}
 .dec-preview-panel{margin-top:10px}
-.dec-preview-panel video,.dec-preview-panel img{max-width:100%;border-radius:10px;display:block}
+.dec-preview-panel{max-height:72vh;overflow:auto}
+.dec-preview-panel video,.dec-preview-panel img{max-width:100%;max-height:60vh;border-radius:10px;display:block}
 .dec-preview-panel pre{white-space:pre-wrap;word-break:break-word;margin:0}
+.pv-modal{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.74);
+  display:flex;align-items:center;justify-content:center;padding:12px}
+.pv-modal-box{background:var(--panel);color:var(--text);border-radius:14px;
+  width:100%;max-width:960px;max-height:94dvh;display:flex;
+  flex-direction:column;overflow:hidden;box-shadow:0 18px 60px rgba(0,0,0,.5)}
+.pv-modal-head{display:flex;align-items:center;gap:8px;padding:10px 12px;
+  border-bottom:1px solid var(--line)}
+.pv-modal-head .ttl{flex:1;min-width:0;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;font-weight:700;font-size:16px}
+.pv-close{font-size:17px;font-weight:700;padding:10px 18px;min-height:48px;
+  min-width:96px;border-radius:10px}
+.pv-modal-body{overflow:auto;padding:12px}
+.pv-modal-body{display:flex;align-items:center;justify-content:center}
+.pv-modal-body video,.pv-modal-body img{width:auto;height:auto;max-width:100%;max-height:78dvh;
+  object-fit:contain;border-radius:10px;display:block;background:#000;margin:0 auto}
+.pv-modal-body pre,.pv-modal-body .md{width:100%}
+.pv-modal-body pre{white-space:pre-wrap;word-break:break-word;margin:0}
+@media(max-width:760px){.pv-modal{padding:0;align-items:center}
+  .pv-modal-box{width:100%;height:auto;max-height:100dvh;border-radius:0}
+  .pv-modal-body{padding:8px;display:flex;align-items:center;justify-content:center}
+  .pv-modal-body video,.pv-modal-body img{width:auto;height:auto;max-width:100%;
+    max-height:calc(100dvh - 96px);object-fit:contain;margin:0 auto}
+  .pv-modal-body pre,.pv-modal-body .md{width:100%;max-height:calc(100dvh - 96px);overflow:auto}}
+
 .inbox-item.decision .dec-head{cursor:pointer}
 .inbox-item.decision.open{border-color:#8a6d1f;box-shadow:0 0 0 1px #8a6d1f33}
 .inbox-item .preview{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
@@ -149,7 +180,7 @@ aside{width:228px;flex:0 0 228px;background:#101318;border-right:1px solid var(-
   padding:12px 14px;margin-bottom:8px}
 .pair-card .ttl{font-weight:650;font-size:14px}
 .sprintchips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
-.tplgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+.tplgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:10px}
 .tplcard{background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:13px}
 .demobanner{background:#2a2410;border:1px solid #4a3d1a;border-radius:10px;
   padding:9px 13px;margin-bottom:12px;font-size:13px}
@@ -232,7 +263,7 @@ details.goaldoc summary{cursor:pointer;font-size:13px;font-weight:650}
 .stat.active{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue)}
 .filterbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--panel);
   border:1px solid var(--blue);border-radius:12px;padding:11px 15px;margin-bottom:14px;font-size:13.5px}
-.board{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;align-items:start}
+.board{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:14px;align-items:start}
 .col{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;min-height:120px}
 .col h3{margin:2px 4px 10px;font-size:12px;letter-spacing:.06em;color:var(--muted);display:flex;justify-content:space-between}
 .card{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:11px 12px;margin-bottom:9px}
@@ -403,6 +434,47 @@ a.wiki.agent{color:#8ab4f8;border-bottom-color:#3a5f9e}
 .graphctl-item select{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 8px;font-size:12.5px;width:100%}
 #graph-svg text{paint-order:stroke;stroke:#0a0c10;stroke-width:3px;stroke-linejoin:round}
 @media(max-width:640px){#graph-svg{height:58vh}#job-modal{padding:8px}.graphctl-grid{grid-template-columns:1fr}.graphctl-item{grid-template-columns:92px 1fr 54px}}
+
+/* mobile input: no auto-zoom, wrap text, no layout push */
+textarea,input,select{max-width:100%;min-width:0}
+textarea{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;overflow-x:hidden}
+@media(max-width:760px){
+  input,select,textarea,.fb textarea,.blocks input,.blocks select,.blocks textarea,
+  .field input,.field select,.field textarea,textarea.dec-note,.bn-form textarea{font-size:16px}
+  .row .field{min-width:0;flex:1 1 100%}
+}
+
+/* mobile overflow fix: cards never exceed the viewport (2026-12-18) */
+html,body{width:100%;max-width:100vw;overflow-x:clip}
+body,main,aside,section{min-width:0;max-width:100%}
+main{width:100%}
+.inbox-cols,.vizgrid,.goalgrid,.board,.stats,.quickbar,.tplgrid,.levelstats,.graphctl-grid{min-width:0;max-width:100%}
+.inbox-cols>*,.vizgrid>*,.goalgrid>*,.board>*,.stats>*,.quickbar>*,.tplgrid>*,.levelstats>*{min-width:0;max-width:100%}
+.inbox-item,.goalcard,.card,.bneck,.pair-card,.nowcard,.vizcard,.panel,.block,.storyrow,.tplcard,.agent-card,details.fold{max-width:100%;min-width:0;overflow-wrap:anywhere}
+.inbox-item .body,.inbox-item .ttl,.inbox-item .ctx,.card .body,.card .title,.block .body,.md,.msg .body,.bn-feed .fbody{overflow-wrap:anywhere;word-break:break-word;max-width:100%;min-width:0}
+.md pre{max-width:100%;overflow-x:auto}
+.md code{overflow-wrap:anywhere}
+.actions,.bn-actions,.goaltools{max-width:100%;min-width:0}
+.actions>*,.bn-actions>*{min-width:0;max-width:100%}
+.file-row{align-items:center}
+.file-row .fname{flex:1 1 180px;min-width:0;overflow-wrap:anywhere;word-break:break-all}
+.file-row .btn{flex:0 0 auto}
+@media(max-width:760px){
+  main{padding:10px 10px 32px;width:100%}
+  .inbox-cols{grid-template-columns:minmax(0,1fr)}
+  .board,.tplgrid{grid-template-columns:minmax(0,1fr)}
+  .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .quickbar{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .agent-card{width:min(230px,100%)}
+  .inbox-item{padding:12px}
+  .inbox-item .actions .btn{flex:1 1 0;min-width:0;padding-left:8px;padding-right:8px}
+  .file-row .fname{flex:1 1 100%}
+  .file-row .btn{flex:1 1 0}
+  .tree .kids{margin-left:8px;padding-left:8px}
+  .storyrow .tasks{margin-left:6px;padding-left:8px}
+  #drawer{width:100%;max-width:100vw}
+  input,select,textarea{max-width:100%}
+}
 </style>
 </head>
 <body>
@@ -766,6 +838,8 @@ function md(src){
 function dispName(a){return a?(a.machine?"["+a.machine+"] ":"")+a.name:""}
 function agentName(id){const a=state.agents.find(x=>x.id===id);return a?dispName(a):id}
 function decisionBadge(a){return a&&a.decision_waiting?` <span class="pill decision" title="열린 의사결정 ${a.decision_waiting}건 — 인박스에서 결정하면 풀려요">🧭 결정 대기 중 ${a.decision_waiting}</span>`:""}
+function isUnshared(a){return !!(a&&(a.working_without_job||(a.online&&a.status==="working"&&!a.current_job&&a.can_work!==false)))}
+function unsharedBadge(a){return isUnshared(a)?` <span class="pill warning" title="일하는 중인데 현재 일감이 없어요 — 일감 등록·claim으로 공유가 필요해요">⚠️ 일감 없이 일하는 중</span>`:""}
 let usagePeriod="week";
 const USAGE_LABEL={day:"오늘",week:"이번 주",month:"이번 달",year:"올해"};
 function fmtTokens(n){if(!n)return "0";if(n>=1e9)return (n/1e9).toFixed(1).replace(/\.0$/,"")+"B";
@@ -1294,7 +1368,7 @@ let openDecisionId=null, decisionInit=false, decisionFlash="";
 const decDrafts={};
 function openDecisions(){
   const items=[];
-  for(const j of state.jobs) if(j.status!=="cancelled") for(const u of (j.updates||[]))
+  for(const j of state.jobs) if(!["done","failed","cancelled"].includes(j.status)) for(const u of (j.updates||[]))
     if(u.type==="decision"&&u.status==="open") items.push({u,j});
   return items.sort((a,b)=>b.u.id-a.u.id);
 }
@@ -1460,7 +1534,7 @@ function updatesSection(j){
   const open=ups.filter(u=>u.status==="open"&&["decision","blocker"].includes(u.type));
   const list=ups.map(u=>`<div class="block ${u.type}">
     <b>${UPDATE_LABEL[u.type]||u.type}</b> ${esc(u.title||"")}
-    <span class="sub">${esc(agentName(u.agent))} · ${u.status==="open"?"열림":esc(u.status)}</span>
+    <span class="sub">${esc(agentName(u.agent))} · ${u.status==="open"?"열림":({resolved:"해결됨",approved:"승인됨",rejected:"반려됨",superseded:"대체됨"}[u.status]||esc(u.status))}</span>
     ${u.body?`<div class="body">${md(u.body)}</div>`:""}
     ${u.url?`<div><a href="${esc(u.url)}" target="_blank" rel="noopener">🔗 ${esc(u.url)}</a></div>`:""}
     ${u.file_name?`<div><button class="btn ghost small" onclick="downloadFile(${u.id},'${esc(u.file_name)}')">⬇️ ${esc(u.file_name)} 다운로드</button></div>`:""}
@@ -1784,7 +1858,7 @@ function drawerUpdates(j){
     (j.status!=="cancelled"&&!demoMode)?"의견 남기기":"","focusDrawerFeedback("+j.id+")");
   return ups.map(u=>`<div class="block ${u.type}">
     <b>${UPDATE_LABEL[u.type]||u.type}</b> ${esc(u.title||"")}
-    <span class="sub">${esc(agentName(u.agent))} · ${u.status==="open"?"열림":esc(u.status)} · ${esc(u.created_at||"")}</span>
+    <span class="sub">${esc(agentName(u.agent))} · ${u.status==="open"?"열림":({resolved:"해결됨",approved:"승인됨",rejected:"반려됨",superseded:"대체됨"}[u.status]||esc(u.status))} · ${esc(u.created_at||"")}</span>
     ${u.body?`<div class="body">${md(u.body)}</div>`:""}
     ${u.url?`<div><a href="${esc(u.url)}" target="_blank" rel="noopener">🔗 ${esc(u.url)}</a></div>`:""}
     ${u.file_name?`<div><button class="btn ghost small" onclick="downloadFile(${u.id},'${esc(u.file_name)}')">⬇️ ${esc(u.file_name)} 다운로드</button></div>`:""}
@@ -1905,16 +1979,52 @@ function fileKindOf(name){const ext=(name||"").toLowerCase().match(/\.[a-z0-9]+$
   if([".mp3",".wav",".m4a",".ogg"].includes(ext))return "audio";
   return "doc";}
 const decPreviews={}; // slotId -> {uid} open evidence preview per card
+function descendantJobs(j){
+  const out=[];const seen=new Set([j.id]);let frontier=[j.id];
+  while(frontier.length){
+    const next=[];
+    for(const x of state.jobs){
+      if(frontier.includes(x.parent_id)&&!seen.has(x.id)&&x.status!=="cancelled"){
+        seen.add(x.id);out.push(x);next.push(x.id);}}
+    frontier=next;}
+  return out;
+}
+const outputReqSet=new Set();
+async function requestOutput(jobId,btn){
+  if(outputReqSet.has(jobId))return;  // 중복 요청 방지
+  outputReqSet.add(jobId);
+  if(btn){btn.disabled=true;btn.textContent="요청 중…";}
+  try{
+    await api(`/jobs/${jobId}/feedback`,"POST",
+      {message:"[결과물 요청] 결정 전에 확인할 결과물(파일·링크·영상·문서)을 아웃풋 블록으로 올려줘. 결과물이 없으면 현재 상태와 남은 작업을 진행 블록으로 알려줘.",
+       kind:"decompose"});
+    if(btn)btn.textContent="✅ 담당에게 요청했어요";
+    setTimeout(refresh,800);
+  }catch(e){
+    outputReqSet.delete(jobId);
+    if(btn){btn.disabled=false;btn.textContent="📦 결과물 올려달라고 요청";}
+    alert("요청 실패: "+e.message);
+  }
+}
 function attachmentsHtml(u,j,ctx){
   ctx=ctx||"inbox";
   const slotId=`dec-preview-${ctx}-${u.id}`;
+  const jobs=[j,...descendantJobs(j)];
   const files=[];const seen=new Set();
-  for(const x of [u,...(j.updates||[])]){ 
-    if(x.file_name&&!seen.has(x.id)){seen.add(x.id);files.push(x);}}
   const links=[];const lseen=new Set();
-  for(const x of [u,...(j.updates||[])]){ 
-    if(x.url&&!lseen.has(x.url)){lseen.add(x.url);links.push(x);}}
-  if(!files.length&&!links.length)return "";
+  const outputs=[];
+  for(const job of jobs){
+    for(const x of (job.id===j.id?[u,...(job.updates||[])]:job.updates||[])){
+      if(x.file_name&&!seen.has(x.id)){seen.add(x.id);files.push({...x,_job:job});}
+      if(x.url&&!lseen.has(x.url)){lseen.add(x.url);links.push({...x,_job:job});}
+      if(x.type==="output"&&!x.file_name&&!x.url&&(x.body||x.title)&&!outputs.some(o=>o.id===x.id))
+        outputs.push({...x,_job:job});
+    }}
+  if(!files.length&&!links.length&&!outputs.length){
+    return `<div class="sub" style="margin-top:10px">📦 결과물 없음 — 아직 아웃풋이 올라오지 않았어요</div>
+      ${demoMode?"":`<div class="actions"><button class="btn ghost small" onclick="requestOutput(${j.id},this)">📦 결과물 올려달라고 요청</button></div>`}`;
+  }
+  const src=x=>x._job.id!==j.id?` <span class="sub">(#${x._job.id} ${esc(x._job.title)})</span>`:"";
   const rows=files.map(x=>{const k=fileKindOf(x.file_name);
     const ext=(x.file_name||"").toLowerCase().match(/\.[a-z0-9]+$/)?.[0]||"";
     const canPreview=["image","video","audio"].includes(k)
@@ -1922,17 +2032,21 @@ function attachmentsHtml(u,j,ctx){
     if(!state.files)state.files=[];
     if(!state.files.some(f=>f.update_id===x.id))
       state.files.push({update_id:x.id,file_name:x.file_name,kind:k,ext});
-    return `<div class="actions" style="align-items:center">
-      <span>${FILE_ICON[k]||"📦"} ${esc(x.file_name)}</span>
-      ${canPreview?`<button class="btn ghost small" data-dec-pv="${slotId}" data-uid="${x.id}" onclick="previewFile(${x.id},'${slotId}')">${decPreviews[slotId]&&decPreviews[slotId].uid===x.id?"🙈 접기":"👁️ 바로보기"}</button>`:""}
+    const rowSlot=`${slotId}-${x.id}`;
+    return `<div class="actions file-row">
+      <span class="fname">${FILE_ICON[k]||"📦"} ${esc(x.file_name)}${src(x)}</span>
+      ${canPreview?`<button class="btn ghost small" data-dec-pv="${rowSlot}" data-uid="${x.id}" onclick="previewFile(${x.id},'${rowSlot}')">👁️ 바로보기</button>`:""}
       <button class="btn ghost small" onclick="downloadFile(${x.id},'${esc(x.file_name)}')">⬇️ 다운로드</button>
     </div>`;}).join("");
-  const linkRows=links.map(x=>`<div class="actions">
+  const linkRows=links.map(x=>`<div class="actions file-row">
     <a class="btn ghost small" href="${esc(x.url)}" target="_blank" rel="noopener">🔗 링크 열기</a>
-    <span class="sub" style="word-break:break-all">${esc(x.url)}</span></div>`).join("");
-  return `<div class="sub" style="margin-top:10px">📎 근거 파일 — 판정 전에 바로 확인하세요</div>
-    ${rows}${linkRows}<div id="${slotId}" class="dec-preview-slot"></div>`;
+    <span class="sub fname">${esc(x.url)}${src(x)}</span></div>`).join("");
+  const outRows=outputs.slice(0,5).map(x=>`<div class="body" style="border-left:3px solid var(--line);padding-left:8px">
+    <b>📦 ${esc(x.title||"아웃풋")}</b>${src(x)}${x.body?md(x.body):""}</div>`).join("");
+  return `<div class="sub" style="margin-top:10px">📎 결과물·근거 파일 — 결정 전에 바로 확인하세요</div>
+    ${rows}${linkRows}${outRows}`;
 }
+
 
 function inboxItem(u,j,where){
   const ctx=ancestors(j).map(x=>esc(x.title)).join(" › ");
@@ -2272,6 +2386,7 @@ function renderInbox(){
   const sec=(title,list,emptyHtml)=>`<div class="inbox-sec">${title} ${list.length}건</div>`+
     (list.length?list.map(x=>inboxItem(x.u,x.j)).join(""):emptyHtml);
   const inboxEl=document.getElementById("inbox");
+  const inboxScrollY=window.scrollY;
   const inboxNext=nextStepCta();
   const inboxStash=stashDecPreviews(inboxEl);
   inboxEl.innerHTML=
@@ -2288,6 +2403,7 @@ function renderInbox(){
     +sec("📦 최근 아웃풋",outputs,emptyCta("아직 아웃풋이 없어요.","첫 일감 맡기기","goNewJob('task')"))
     +sec("💬 최근 답변",answers,emptyCta("아직 답변이 없어요.","협업방에서 메시지 보내기","goMessage()"));
   restoreDecPreviews(inboxStash);
+  if(window.scrollY!==inboxScrollY)window.scrollTo(0,inboxScrollY);
 }
 
 function exportUrl(path){
@@ -2334,6 +2450,7 @@ function connectPrompt(id,name,agentToken){
 2. 내 일감 확인: GET ${base}/jobs?to_agent=${id}&status=pending
 3. 협업방 확인: GET ${base}/collab/messages?since_id=0&wait=25 (롱폴링)
 4. 일감 시작: POST ${base}/jobs/{id}/claim
+[일감 공유 규칙] 일 시작 전 일감 등록·claim부터 해줘. 게이트웨이에 공유 안 하고 일하지 마. 일하는 중 heartbeat에는 {"status":"working","current_job":일감번호}를 넣고, 끝나면 아웃풋 블록을 올리고 complete해줘. 일감 없이 working이면 병목 경고와 알림이 가.
 5. 완료: POST ${base}/jobs/{id}/complete {"result":"결과 요약"} / 실패: /fail {"error":"이유"}
 
 [보고 규칙 — 실행블록]
@@ -2427,8 +2544,6 @@ function renderFiles(){
   const sig=list.map(f=>f.update_id+":"+(f.size||0)).join(",")+"|"+q+"|"+fileKind;
   if(sig===filesSig&&box.innerHTML)return;
   filesSig=sig;
-  if(openPreviewId!=null&&!fileListShown.includes(openPreviewId))
-    openPreviewId=null;
   box.innerHTML=list.length?list.map(f=>`<div class="inbox-item" id="file-card-${f.update_id}">
     <div class="ttl">${FILE_ICON[f.kind]||"📦"} ${esc(f.file_name||"")}</div>
     <div class="sub">${fmtSize(f.size)} · ${agentIcon(f.agent)} ${esc(agentName(f.agent))}
@@ -2436,14 +2551,12 @@ function renderFiles(){
     ${f.job_id?`<div class="sub">일감 <a href="#" onclick="openJob(${f.job_id});return false">#${f.job_id} ${esc(f.job_title||"")}</a></div>`:""}
     <div class="actions">
       ${canPreviewFile(f)
-        ?`<button class="btn ghost small" id="pv-btn-${f.update_id}" onclick="togglePreview(${f.update_id})">${openPreviewId===f.update_id?"🙈 접기":"👁️ 미리보기"}</button>`:""}
+        ?`<button class="btn ghost small" id="pv-btn-${f.update_id}" onclick="togglePreview(${f.update_id})">👁️ 미리보기</button>`:""}
       <button class="btn small" onclick="downloadFile(${f.update_id},'${esc(f.file_name||"file")}')">⬇️ 다운로드</button>
-    </div>
-    <div id="file-preview-${f.update_id}"></div></div>`).join("")
+    </div></div>`).join("")
     :((fileQuery.trim()||fileKind)
       ?emptyCta("조건에 맞는 파일이 없어요.","검색·필터 초기화","clearFileFilters()")
       :emptyCta("파일이 없어요. 에이전트가 아웃풋 블록으로 파일을 올리면 여기 모여요.","첫 일감 맡기기","goNewJob('task')"));
-  if(openPreviewId!=null)fillPreview(openPreviewId,false);
 }
 async function previewInner(f){
   const uid=f.update_id;
@@ -2471,61 +2584,80 @@ function setPreviewBtn(uid,label){
   const b=document.getElementById("pv-btn-"+uid);
   if(b)b.textContent=label;
 }
-function ensurePreviewVisible(slot){
-  const r=slot.getBoundingClientRect();
-  // Minimal scroll: only move if the preview top is off-screen or
-  // barely peeking in at the bottom, so the list position is kept.
-  if(r.top<0)window.scrollBy({top:r.top-8,behavior:"smooth"});
-  else if(r.top>window.innerHeight-160)
-    window.scrollBy({top:r.top-Math.min(160,window.innerHeight*0.25),
-      behavior:"smooth"});
+// Keep the clicked button exactly where it is on screen while a
+// preview opens/closes below it — no scroll jump either way.
+function anchorScroll(el,fn){
+  if(!el){fn();return;}
+  const top=el.getBoundingClientRect().top;
+  fn();
+  const delta=el.getBoundingClientRect().top-top;
+  if(delta)window.scrollBy(0,delta);
 }
-async function fillPreview(uid,scroll){
+let modalPreviewUid=null,modalFromFiles=false;
+function ensurePvModal(){
+  let m=document.getElementById("pv-modal");
+  if(m)return m;
+  m=document.createElement("div");
+  m.id="pv-modal";m.className="pv-modal";m.style.display="none";
+  m.setAttribute("role","dialog");m.setAttribute("aria-modal","true");
+  m.innerHTML=`<div class="pv-modal-box">
+    <div class="pv-modal-head"><span class="ttl" id="pv-modal-ttl"></span>
+      <button class="btn ghost" id="pv-prev" onclick="stepPreview(-1)">◀ 이전</button>
+      <button class="btn ghost" id="pv-next" onclick="stepPreview(1)">다음 ▶</button>
+      <button class="btn pv-close" onclick="closePreviewModal()">✕ 닫기</button></div>
+    <div class="pv-modal-body" id="pv-modal-body"></div></div>`;
+  m.addEventListener("click",e=>{if(e.target===m)closePreviewModal();});
+  document.body.appendChild(m);
+  return m;
+}
+async function openPreviewModal(uid,fromFiles){
   const f=(state.files||[]).find(x=>x.update_id===uid);if(!f)return;
-  const slot=document.getElementById("file-preview-"+uid);if(!slot)return;
+  modalPreviewUid=uid;openPreviewId=uid;modalFromFiles=!!fromFiles;
+  const m=ensurePvModal();
+  m.style.display="flex";
+  document.body.style.overflow="hidden";
+  document.getElementById("pv-modal-ttl").textContent=
+    `${FILE_ICON[f.kind]||"📦"} ${f.file_name||""}`;
   const idx=fileListShown.indexOf(uid);
-  const head=`<div class="file-preview-head">
-    <span class="ttl">${FILE_ICON[f.kind]||"📦"} ${esc(f.file_name||"")}</span>
-    <button class="btn ghost small" onclick="stepPreview(-1)" ${idx<=0?"disabled":""}>◀ 이전</button>
-    <button class="btn ghost small" onclick="stepPreview(1)" ${idx<0||idx>=fileListShown.length-1?"disabled":""}>다음 ▶</button>
-    <button class="btn ghost small" onclick="closePreview()">닫기 ✕</button></div>`;
-  slot.innerHTML=`<div class="file-preview">${head}<div class="sub">불러오는 중…</div></div>`;
-  if(scroll)ensurePreviewVisible(slot);
+  const prev=document.getElementById("pv-prev"),
+        next=document.getElementById("pv-next");
+  prev.style.display=next.style.display=modalFromFiles?"":"none";
+  prev.disabled=idx<=0;
+  next.disabled=idx<0||idx>=fileListShown.length-1;
+  const body=document.getElementById("pv-modal-body");
+  stopDecMedia(body);
+  body.innerHTML='<div class="sub">불러오는 중…</div>';
+  if(!(history.state&&history.state.pvModal))
+    history.pushState({pvModal:1},"");
   try{
     const inner=await previewInner(f);
-    if(openPreviewId!==uid)return; // switched away while loading
-    slot.innerHTML=`<div class="file-preview">${head}${inner}</div>`;
-    if(scroll)ensurePreviewVisible(slot);
+    if(modalPreviewUid!==uid)return;
+    body.innerHTML=inner;
   }catch(e){
-    if(openPreviewId!==uid)return;
-    slot.innerHTML=`<div class="file-preview">${head}
-      <div class="sub">미리보기 실패: ${esc(e.message)}</div></div>`;
+    if(modalPreviewUid!==uid)return;
+    body.innerHTML=`<div class="sub">미리보기 실패: ${esc(e.message)}</div>`;
   }
 }
-function openPreview(uid){
-  if(openPreviewId!=null&&openPreviewId!==uid){
-    const old=document.getElementById("file-preview-"+openPreviewId);
-    if(old){stopPreviewMedia(old);old.innerHTML="";}
-    setPreviewBtn(openPreviewId,"👁️ 미리보기");
-  }
-  openPreviewId=uid;
-  setPreviewBtn(uid,"🙈 접기");
-  fillPreview(uid,true);
+function closePreviewModal(fromPop){
+  if(modalPreviewUid==null)return;
+  const m=document.getElementById("pv-modal");
+  if(m){stopDecMedia(m);m.style.display="none";
+    document.getElementById("pv-modal-body").innerHTML="";}
+  document.body.style.overflow="";
+  modalPreviewUid=null;openPreviewId=null;
+  if(!fromPop&&history.state&&history.state.pvModal)history.back();
 }
-function closePreview(){
-  if(openPreviewId==null)return;
-  const slot=document.getElementById("file-preview-"+openPreviewId);
-  if(slot){stopPreviewMedia(slot);slot.innerHTML="";}
-  setPreviewBtn(openPreviewId,"👁️ 미리보기");
-  openPreviewId=null;
-}
-function togglePreview(uid){
-  if(openPreviewId===uid)closePreview();else openPreview(uid);
-}
+window.addEventListener("popstate",()=>{
+  if(modalPreviewUid!=null)closePreviewModal(true);});
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"&&modalPreviewUid!=null)closePreviewModal();});
+function openPreview(uid){openPreviewModal(uid,true);}
+function closePreview(){closePreviewModal();}
+function togglePreview(uid){openPreviewModal(uid,true);}
 function stepPreview(dir){
-  const idx=fileListShown.indexOf(openPreviewId);
+  const idx=fileListShown.indexOf(modalPreviewUid);
   const next=fileListShown[idx+dir];
-  if(next!=null)openPreview(next);
+  if(next!=null)openPreviewModal(next,true);
 }
 function stopDecMedia(root){
   (root||document).querySelectorAll("video,audio")
@@ -2541,65 +2673,13 @@ function decPreviewPanel(f,boxId,inner){
     <button class="btn ghost small" style="float:right" onclick="closeDecPreview('${boxId}')">닫기 ✕</button></h3>
     ${inner}</div>`;
 }
-async function fillDecPreview(boxId){
-  const st=decPreviews[boxId];if(!st)return;
-  const f=(state.files||[]).find(x=>x.update_id===st.uid);if(!f)return;
-  const box=document.getElementById(boxId);if(!box)return;
-  box.innerHTML=decPreviewPanel(f,boxId,'<div class="sub">불러오는 중…</div>');
-  try{
-    const inner=await previewInner(f);
-    if(decPreviews[boxId]!==st)return; // closed/switched while loading
-    const cur=document.getElementById(boxId);
-    if(cur)cur.innerHTML=decPreviewPanel(f,boxId,inner);
-  }catch(e){
-    if(decPreviews[boxId]!==st)return;
-    const cur=document.getElementById(boxId);
-    if(cur)cur.innerHTML=decPreviewPanel(f,boxId,
-      `<div class="sub">미리보기 실패: ${esc(e.message)}</div>`);
-  }
-}
-function closeDecPreview(boxId){
-  delete decPreviews[boxId];
-  const box=document.getElementById(boxId);
-  if(box){stopDecMedia(box);box.innerHTML="";}
-  syncDecPvBtns(boxId);
-}
-async function previewFile(uid,boxId){
-  // Decision-card evidence preview, inline in its card. State lives in
-  // decPreviews so the 5s refresh rebuild can restore the same DOM node
-  // instead of wiping the preview (and restarting any playing video).
-  if(!boxId){togglePreview(uid);return;}
-  if(decPreviews[boxId]&&decPreviews[boxId].uid===uid){
-    closeDecPreview(boxId);return;}
-  decPreviews[boxId]={uid};
-  syncDecPvBtns(boxId);
-  fillDecPreview(boxId);
-}
+function fillDecPreview(boxId){}
+function closeDecPreview(boxId){closePreviewModal();}
+function previewFile(uid,boxId){openPreviewModal(uid,false);}
 // Detach open preview panels before a container rebuild and reattach the
 // very same nodes after, so playback position/state survives refresh.
-function stashDecPreviews(root){
-  const stash={};
-  if(!root)return stash;
-  root.querySelectorAll(".dec-preview-slot").forEach(slot=>{
-    if(slot.firstElementChild&&decPreviews[slot.id]){
-      stash[slot.id]=slot.firstElementChild;
-      slot.firstElementChild.remove();
-    }});
-  return stash;
-}
-function restoreDecPreviews(stash){
-  for(const [slotId,node] of Object.entries(stash||{})){
-    const slot=document.getElementById(slotId);
-    if(slot&&decPreviews[slotId])slot.appendChild(node);
-    else stopDecMedia(node); // card gone (e.g. decision resolved)
-  }
-  // Open previews whose slot was (re)created empty — card toggled open,
-  // view switched — get refilled.
-  for(const slotId of Object.keys(decPreviews)){
-    const slot=document.getElementById(slotId);
-    if(slot&&!slot.firstElementChild)fillDecPreview(slotId);
-  }
-}
+function stashDecPreviews(root){return {};}
+function restoreDecPreviews(stash){}
 
 function render(){
   const {agents,jobs,messages}=state;
@@ -2616,7 +2696,7 @@ function render(){
       const rank=a=>(a.decision_waiting?-1:{working:0,blocked:1,error:1,idle:2,offline:3}[agentState(a).key]);
       return rank(x)-rank(y)||x.name.localeCompare(y.name)});
   document.getElementById("side-agents").innerHTML=shownAgents.map(a=>
-    `<div class="side-agent"><span class="dot ${agentState(a).key}"></span>${agentIcon(a.id)} ${esc(dispName(a))}${a.decision_waiting?' <span title="결정 대기 중">🧭'+a.decision_waiting+"</span>":""}<span class="st">${agentState(a).label}</span></div>`).join("")
+    `<div class="side-agent"><span class="dot ${agentState(a).key}"></span>${agentIcon(a.id)} ${esc(dispName(a))}${a.decision_waiting?' <span title="결정 대기 중">🧭'+a.decision_waiting+"</span>":""}${isUnshared(a)?'<span class="warn" title="일하는 중인데 현재 일감이 없어요">⚠️ 일감 없음</span>':""}<span class="st">${agentState(a).label}</span></div>`).join("")
     ||(q?'<div class="legend">검색 결과가 없어요 <button class="btn ghost small" onclick="clearSearch()">지우기</button></div>'
            :'<div class="legend">아직 에이전트가 없어요 <button class="btn ghost small" onclick="goAgents()">붙이기</button></div>');
   const opts=agents.filter(a=>a.id!=="owner").map(a=>`<option value="${a.id}">${esc(dispName(a))}</option>`).join("");
@@ -2650,7 +2730,7 @@ function render(){
     (working.length
       ? "<b>🔵 지금 일하는 중</b>"+working.map(a=>{
           const job=jobs.find(j=>j.id===a.current_job);
-          return `<span class="who${job?" clickable-job":""}" ${job?`onclick="openJob(${job.id})"`:""}>${agentIcon(a.id)} ${esc(dispName(a))}${job?" · #"+job.id+" "+esc(job.title):""}</span>`}).join("")
+          return `<span class="who${job?" clickable-job":""}" ${job?`onclick="openJob(${job.id})"`:""}>${agentIcon(a.id)} ${esc(dispName(a))}${job?" · #"+job.id+" "+esc(job.title):(isUnshared(a)?' <span class="unshared">⚠️ 일감 없이 일하는 중</span>':"")}</span>`}).join("")
       : "<b>지금 일하는 에이전트 없음</b>")
     + (stuck.length?`<span style="color:#f28b82">🔴 확인 필요: ${stuck.map(a=>esc(dispName(a))).join(", ")}</span>`:"")
     + `<span class="sub">🟢 대기 중 ${countState("idle")}명 · ⚪ 오프라인 ${countState("offline")}명</span>`;
@@ -2683,6 +2763,7 @@ function render(){
     const goals=shownJobs.filter(j=>j.kind==="goal");
     const sel=selectedGoal?state.jobs.find(j=>j.id===selectedGoal):null;
     const goalsEl=document.getElementById("goals");
+    const goalsScrollY=window.scrollY;
     const goalsStash=stashDecPreviews(goalsEl);
     goalsEl.innerHTML=activeFilter
       ?filteredView()
@@ -2698,6 +2779,7 @@ function render(){
           ?emptyCta("조건에 맞는 목표가 없어요.","검색·필터 초기화","clearJobFilters()")
           :nextStepEmpty("목표가 없어요. 새 일감에서 종류를 목표 L0로 만들어보세요."))));
     restoreDecPreviews(goalsStash);
+    if(window.scrollY!==goalsScrollY)window.scrollTo(0,goalsScrollY);
     const roots=shownJobs.filter(j=>!j.parent_id||
       !shownJobs.some(p=>p.id===j.parent_id)).sort((a,b)=>a.id-b.id);
     document.getElementById("tree").innerHTML=roots.length
@@ -2722,10 +2804,10 @@ function render(){
   const card=a=>`<div class="agent-card">
       <div class="avatar">${agentIcon(a.id)}</div><b>${esc(dispName(a))}</b>
       <div class="role">${esc(a.role||(AGENT_META[a.id]||{}).role||a.id)}</div>
-      <span class="pill ${agentState(a).key}">${agentState(a).icon} ${agentState(a).label}</span>${decisionBadge(a)}${usageLine(a)}
+      <span class="pill ${agentState(a).key}">${agentState(a).icon} ${agentState(a).label}</span>${unsharedBadge(a)}${decisionBadge(a)}${usageLine(a)}
       ${a.tf?`<div class="meta" style="margin-top:6px">👥 ${esc(a.tf)}</div>`:""}
       <div class="meta" style="margin-top:9px">${a.current_job?(()=>{const job=jobs.find(j=>j.id===a.current_job);
-        return "현재 일감 #"+a.current_job+(job?" "+esc(job.title):"")+"<br>"})():""}
+        return "현재 일감 #"+a.current_job+(job?" "+esc(job.title):"")+"<br>"})():(isUnshared(a)?'<span class="unshared">⚠️ 일감 없이 일하는 중 — 일감 등록·claim 필요</span><br>':"")}
       맡은 일감 ${jobs.filter(j=>j.to_agent===a.id&&["pending","running"].includes(j.status)).length}건 ·
       완료 ${jobs.filter(j=>j.to_agent===a.id&&j.status==="done").length}건<br>
       ${relTime(a.last_seen)}</div></div>`;
@@ -3123,7 +3205,12 @@ renderAuth();refresh().then(()=>{const qs=new URLSearchParams(location.search);
   const qg=qs.get("goal"),qj=qs.get("job");
   if(qg&&state.jobs.some(j=>j.id===parseInt(qg)&&j.kind==="goal"))openGoal(parseInt(qg));
   if(qj&&state.jobs.length)openJob(parseInt(qj));});loadTemplates();setInterval(refresh,5000);
-if("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(()=>{});
+if("serviceWorker" in navigator){let swReloaded=false;
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{
+    if(swReloaded||document.activeElement&&/TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName))return;
+    swReloaded=true;location.reload();});
+  navigator.serviceWorker.register("/sw.js",{updateViaCache:"none"})
+    .then(r=>r.update()).catch(()=>{});}
 </script>
 </body>
 </html>
