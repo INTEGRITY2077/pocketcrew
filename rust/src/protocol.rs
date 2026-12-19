@@ -56,7 +56,7 @@ impl Tool {
                 }
                 "accept" => json!({"type":"boolean"}),
                 "decision" => {
-                    json!({"type":"string","enum":["retry","retry_gate","cancel","done"]})
+                    json!({"type":"string","enum":["retry","retry_review","retry_gate","cancel","done"]})
                 }
                 "outcome" => json!({"type":"string","enum":["ready","blocked"]}),
                 _ => {
@@ -419,7 +419,7 @@ impl Protocol {
             );
             add(
                 "task_decide",
-                "Cancel unclaimed work or resolve an exception once stopped. retry_gate repeats device checks for the same approved commit without another model call.",
+                "Cancel unclaimed work or resolve an exception once stopped. retry_review requests fresh independent review of the same blocked candidate. retry_gate repeats device checks for an approved commit.",
                 &["epoch", "id", "lease", "decision", "reason"],
                 true,
             );

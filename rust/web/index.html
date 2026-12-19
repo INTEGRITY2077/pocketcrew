@@ -67,6 +67,17 @@
 <main id="surface" class="glass" aria-busy="true">
  <aside hidden><h2 id="groupTitle"></h2><div id="filters"></div><div id="peerBadge" hidden></div><select id="narrowFilter" aria-label="목록 필터"></select></aside>
  <section id="content">
+  <section id="taskPanel" hidden aria-labelledby="taskPanelTitle">
+   <div class="formHead">
+    <button class="icon" id="briefBack" type="button" aria-label="요약 목록으로 돌아가기" hidden><svg class="i" aria-hidden="true"><use href="#arrow"/></svg></button>
+    <h2 tabindex="-1" id="taskPanelTitle"></h2>
+    <button class="icon" id="taskReload" type="button" aria-label="작업 새로고침"><svg class="i" aria-hidden="true"><use href="#sync"/></svg></button>
+    <button class="icon" id="taskClose" type="button" aria-label="상세 접기"><svg class="i" aria-hidden="true"><use href="#cancel"/></svg></button>
+   </div>
+   <div id="taskNotice" role="status"></div>
+   <div id="taskAlert" role="alert"></div>
+   <fieldset id="taskBody"></fieldset>
+  </section>
   <section id="devicePanel" aria-labelledby="deviceTitle" hidden>
    <div class="deviceHead">
     <div><h1 id="deviceTitle"></h1><p id="deviceMeta"></p></div>
@@ -172,17 +183,6 @@
  </fieldset>
  <p id="connectionScope">같은 슬롯 장부를 쓰는 모든 프로젝트에 적용됩니다. 로그인과 한도는 실행 위치의 사용자 기준입니다.</p>
 </section>
-<dialog id="taskDialog" class="glass" aria-labelledby="taskDialogTitle">
- <div class="formHead">
-  <button class="icon" id="briefBack" type="button" aria-label="요약 목록으로 돌아가기" hidden><svg class="i" aria-hidden="true"><use href="#arrow"/></svg></button>
-  <h2 id="taskDialogTitle"></h2>
-  <button class="icon" id="taskReload" type="button" aria-label="작업 새로고침"><svg class="i" aria-hidden="true"><use href="#sync"/></svg></button>
-  <button class="icon" id="taskClose" type="button" aria-label="닫기"><svg class="i" aria-hidden="true"><use href="#cancel"/></svg></button>
- </div>
- <div id="taskNotice" role="status"></div>
- <div id="taskAlert" role="alert"></div>
- <fieldset id="taskBody"></fieldset>
-</dialog>
 <div id="notice" role="status"></div>
 </body>
 </html>

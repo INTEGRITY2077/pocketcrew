@@ -122,9 +122,6 @@ details[open]>summary>.arrow{transform:rotate(90deg)}
 footer{justify-content:space-between;gap:16px;font-size:13px;font-weight:540;padding:16px 12px 0;color:var(--ink);text-shadow:0 1px 3px rgba(var(--base),.72)}
 #lead{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #stamp{flex:none}
-dialog.glass{width:min(calc(100% - 32px),400px);padding:25px 28px 29px;background:rgba(var(--base),.94);border-radius:28px;color:var(--ink);max-height:calc(100dvh - 40px)}
-dialog::backdrop{background:#0a244045;backdrop-filter:blur(8px)}
-dialog[open]{animation:appear .22s ease-out}
 .formHead{justify-content:space-between;margin-bottom:20px}
 .formHead h2{font-size:21px;letter-spacing:-.05em}
 .formHead .icon{width:36px;height:36px;background:rgba(var(--inv),.06)}
@@ -244,10 +241,13 @@ form p{color:var(--muted);font-size:13px;line-height:1.65;margin:14px 0 0;word-b
 #firstTask{font-size:14px;max-width:370px}
 #firstTask summary,#setupSlots{cursor:pointer;color:var(--blue);font-weight:630;padding:8px 4px}
 #firstTask p{font-size:14px;margin:6px 0}
-#taskDialog{width:min(760px,calc(100% - 32px));padding:0;overflow-wrap:anywhere;overscroll-behavior:contain;scrollbar-width:thin}
-#taskDialog .formHead{position:sticky;top:0;z-index:1;margin:0;gap:8px;padding:20px 26px 12px;background:rgb(var(--base));border-bottom:1px solid var(--line)}
-#taskDialogTitle{flex:1;line-height:1.4;min-width:0;max-height:4.2em;overflow:auto}
-#taskDialog .icon{flex:none}
+#taskPanel{min-width:0;max-height:clamp(210px,45dvh,520px);overflow:auto;overflow-wrap:anywhere;scrollbar-width:thin;border-bottom:1px solid var(--line);background:rgba(var(--base),.48)}
+.briefItem[aria-expanded=true],.task[aria-expanded=true]{background:var(--selected,rgba(35,126,255,.12));color:var(--blue)}
+#taskPanelTitle:focus{outline:none}
+#taskPanel:not([hidden])~#list:not(:empty){max-height:clamp(180px,38dvh,410px)}
+#taskPanel .formHead{position:sticky;top:0;z-index:1;margin:0;gap:8px;padding:20px 26px 12px;background:rgb(var(--base));border-bottom:1px solid var(--line)}
+#taskPanelTitle{flex:1;line-height:1.4;min-width:0;max-height:4.2em;overflow:auto}
+#taskPanel .icon{flex:none}
 #briefBack .i{transform:rotate(180deg)}
 #taskNotice:not(:empty),#taskAlert:not(:empty){padding:13px 26px 0;color:var(--blue);font-weight:600;font-size:14px}
 #taskAlert:not(:empty){color:var(--amber)}
@@ -338,9 +338,9 @@ form p{color:var(--muted);font-size:13px;line-height:1.65;margin:14px 0 0;word-b
  #brief{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:12px}
  .briefItem{font-size:13px;gap:6px;min-height:44px;justify-content:space-between;padding:0 12px}
  .briefItem strong{font-size:17px}
- #taskDialog{width:calc(100% - 20px);border-radius:22px;max-height:calc(100dvh - 20px)}
- #taskDialog .formHead{padding:14px 14px 10px}
- #taskDialogTitle{font-size:18px}
+ #taskPanel{max-height:46dvh}
+ #taskPanel .formHead{padding:14px 14px 10px}
+ #taskPanelTitle{font-size:18px}
  #taskBody{padding:13px 16px 20px}
  #taskNotice:not(:empty),#taskAlert:not(:empty){padding:10px 16px 0}
  .decision textarea,.versionPane select{font-size:16px}

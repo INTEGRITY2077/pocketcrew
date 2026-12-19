@@ -19,7 +19,8 @@ const root = document.documentElement;
 const nav = $('nav');
 let inventory=null, host=null, working=false, routeState=null;
 const connection = $('#connection');
-const taskDialog = $('#taskDialog');
+const taskPanel = $('#taskPanel');
+let sectionScroll=0;
 let inbox=null, activeTask=null, section=null, posting=false, seenProject=null, since=0;
 let allOutputs=false, versionA=null, versionB=null;
 const drafts=new Map(), sendIds=new Map(), memory=new Map();
@@ -183,15 +184,19 @@ function taskLine(row,tone) {
   const el = make('button','task');
   el.type='button';
   el.dataset.task=String(row.id);
-  el.setAttribute('aria-haspopup','dialog');
-  el.setAttribute('aria-controls','taskDialog');
+  el.setAttribute('aria-controls','taskPanel');
+  el.setAttribute('aria-expanded',String(!taskPanel.hidden && activeTask===row.id));
   const person = row.status === 'reviewing' ? row.reviewer : row.worker;
   const count=inbox?.decisions.filter(d=>d.id===row.id && d.status==='open').length;
   const request=byTask('requests',row.id).sort((a,b)=>b.followup_job_id-a.followup_job_id)[0];
   const pendingRequest=['requested','received','started'].includes(request?.status);
   const label=count?'결정 '+count+'건':pendingRequest?'결과물 '+(request.status==='requested'?'응답 대기':statusName(request.status)):person || wording[row.status] || '—';
   el.append(marker(tone),make('b','',row.title),make('span',count?'who actionable':'who',label),icon('arrow','arrow'));
-  el.onclick=()=>{section=null;openTask(row.id);};
+  el.onclick=()=>{
+    if(posting) return;
+    if(!taskPanel.hidden && activeTask===row.id && !section) return closePanel();
+    section=null;openTask(row.id);
+  };
   return el;
 }
 function showFilters(groups, title, total) {
@@ -300,7 +305,9 @@ function render() {
   }
 }
 function navigate(name) {
-  if (view===name || !data) return;
+  if (!data || posting) return;
+  closePanel(false);
+  if(view===name) return;
   closeConnection();
   if(!working) deviceMessage('');
   view=name;
@@ -339,6 +346,8 @@ async function refresh(manual=false) {
     const [result,box,devices]=await Promise.all([response.json(),readInbox(),readDevices()]);
     if(key!==lastRequest)return;
     const changed=JSON.stringify(result)!==JSON.stringify(data) || JSON.stringify(box)!==JSON.stringify(inbox) || JSON.stringify(devices)!==JSON.stringify(inventory);
+    const panelChanged=!taskPanel.hidden && !posting &&
+      (JSON.stringify(box)!==JSON.stringify(inbox) || JSON.stringify(result.project?.tasks)!==JSON.stringify(data?.project?.tasks));
     inventory=devices;
     data=result;
     inbox=box;
@@ -358,10 +367,13 @@ async function refresh(manual=false) {
       }
       if(selected && !data.slots.some(slot=>slotId(slot)===slotId(selected))) closeConnection();
       const active=document.activeElement?.dataset?.slot;
+      const scroll=$('#list').scrollTop;
       render();
+      $('#list').scrollTop=scroll;
       if(selected && !pending) renderConnection();
       if (active) focusSlot(active);
     } else renderBrief();
+    if(panelChanged && !taskPanel.hidden) updatePanel();
     $('#stamp').textContent=new Date().toLocaleTimeString('ko-KR',{hour12:false})+' 갱신';
     if(manual) notify('최신 장부를 읽었습니다.');
     return true;
@@ -1074,7 +1086,7 @@ function localTime(key, value) {
 function recordVisit() {
   if(!inbox?.project_id) return;
   if(seenProject!==inbox.project_id) {
-    if(seenProject && taskDialog.open) taskDialog.close();
+    if(seenProject) closePanel(false);
     seenProject=inbox.project_id;
     since=localTime('seen');
     sendIds.clear();
@@ -1088,7 +1100,7 @@ function categories() {
   return {
     decisions:['결정 대기',(inbox?.decisions ?? []).filter(d=>d.status==='open')],
     stale:['6시간 이상 정체',stale],
-    outputs:[since?'새 결과물':'결과물',(inbox?.outputs ?? []).filter(o=>o.at>since)],
+    outputs:['결과물',inbox?.outputs ?? []],
     done:[since?'지난 방문 후 완료':'완료',tasks().filter(t=>t.status==='done' && (!since || t.updated_at>since))]
   };
 }
@@ -1101,7 +1113,8 @@ function renderBrief() {
   for(const [key,[title,rows]] of Object.entries(groups)) {
     const el=button(title,()=>openSection(key),'briefItem');
     el.dataset.brief=key;
-    el.setAttribute('aria-haspopup','dialog');
+    el.setAttribute('aria-controls','taskPanel');
+    el.setAttribute('aria-expanded',String(!taskPanel.hidden && section===key));
     const loading=!inbox && ['decisions','outputs'].includes(key);
     el.disabled=!rows.length;
     el.append(make('strong','',loading?'—':String(rows.length)));
@@ -1109,7 +1122,7 @@ function renderBrief() {
   }
   if(!inbox) links.push(make('span','inboxHint','결정과 결과물을 읽을 수 없습니다. 다시 새로고침하세요.'));
   box.replaceChildren(...links);
-  if(document.hidden || !inbox?.project_id || taskDialog.open) return;
+  if(document.hidden || !inbox?.project_id || !taskPanel.hidden) return;
   const now=seconds();
   const due=groups.stale[1].filter(t=>now-localTime('reminder.'+t.id)>=sixHours);
   if(due.length) {
@@ -1123,23 +1136,26 @@ function taskMessage(message='',error=false) {
 }
 function openSection(key) {
   if(posting) return;
+  if(section===key && activeTask==null && !taskPanel.hidden) return closePanel();
   section=key;
   activeTask=null;
   taskMessage();
-  if(!taskDialog.open) taskDialog.showModal();
-  renderTask();
+  showPanel();
 }
 function openTask(id,decision=null,version=null) {
   if(posting) return;
+  if(activeTask==null && section) sectionScroll=taskPanel.scrollTop;
   activeTask=id;
   versionA=version;
   versionB=null;
   allOutputs=false;
   taskMessage();
-  if(!taskDialog.open) taskDialog.showModal();
-  renderTask();
+  showPanel();
   if(decision!=null) focusDecision(decision);
-  else if(version!=null) focusPart($('#versionA'));
+  else if(version!=null) {
+    const content=taskBody.querySelector('.versionContent pre');
+    if(content) focusPart(content);
+  }
 }
 function focusPart(el) {
   if(!el) return;
@@ -1152,7 +1168,7 @@ function focusDecision(id) {
 }
 function renderSection() {
   const [label,rows]=categories()[section];
-  $('#taskDialogTitle').textContent=label+' '+rows.length+'건';
+  $('#taskPanelTitle').textContent=label+' '+rows.length+'건';
   if(!rows.length) taskBody.append(make('p','taskMeta','표시할 항목이 없습니다.'));
   for(const row of [...rows].reverse()) {
     const task=taskById(row.id);
@@ -1335,10 +1351,10 @@ function requestPanel(requests) {
 function renderTask() {
   taskBody.replaceChildren();
   $('#briefBack').hidden=activeTask==null || !section;
-  taskDialog.scrollTop=0;
+
   if(activeTask==null) return renderSection();
   const task=taskById(activeTask);
-  $('#taskDialogTitle').textContent=task?.title || '작업 #'+activeTask;
+  $('#taskPanelTitle').textContent=task?.title || '작업 #'+activeTask;
   if(task) {
     const info=['#'+task.id,wording[task.status] || task.status,task.scope,
       task.worker?'작업자 '+task.worker:'',task.reviewer?'검수자 '+task.reviewer:'',
@@ -1365,6 +1381,15 @@ function renderTask() {
   const requests=byTask('requests',activeTask).sort((a,b)=>b.followup_job_id-a.followup_job_id);
   taskBody.append(requestPanel(requests),outputPanel(outputs));
 }
+function updatePanel() {
+  const scroll=taskPanel.scrollTop;
+  const expanded=[...taskBody.querySelectorAll('details[open]')].map(el=>el.querySelector('summary')?.textContent);
+  renderTask();
+  for(const el of taskBody.querySelectorAll('details')) {
+    if(expanded.includes(el.querySelector('summary')?.textContent)) el.open=true;
+  }
+  taskPanel.scrollTop=scroll;
+}
 async function reloadTask() {
   if(posting) return;
   posting=true;
@@ -1376,7 +1401,7 @@ async function reloadTask() {
   taskBody.disabled=!ok || !inbox;
   if(!ok || !inbox) return taskMessage('최신 기록을 읽지 못했습니다. 다시 새로고침하세요.',true);
   taskMessage();
-  if(taskDialog.open) renderTask();
+  if(!taskPanel.hidden) updatePanel();
 }
 async function postInbox(body) {
   if(posting || !inbox || taskBody.disabled) return;
@@ -1402,7 +1427,7 @@ async function postInbox(body) {
     sendIds.delete(fingerprint);
     if(body.decision_id!=null) drafts.delete(body.decision_id);
     locked=false;
-    if(!taskDialog.open) return;
+    if(taskPanel.hidden) return;
     renderTask();
     if(conflict) {
       taskMessage(body.decision_id!=null?'이미 변경된 결정입니다.':'이미 변경된 요청입니다.',true);
@@ -1423,16 +1448,42 @@ async function postInbox(body) {
     taskBody.disabled=locked;
   }
 }
-$('#briefBack').onclick=()=>openSection(section);
+$('#briefBack').onclick=()=>{
+  if(posting) return;
+  openSection(section);
+  taskPanel.scrollTop=sectionScroll;
+};
 $('#taskReload').onclick=reloadTask;
-$('#taskClose').onclick=()=>taskDialog.close();
-taskDialog.onclose=()=>{
+function markSelection() {
+  for(const el of document.querySelectorAll('[data-brief],[data-task]')) {
+    const current=el.dataset.brief!=null?el.dataset.brief===section:el.dataset.task===String(activeTask);
+    el.setAttribute('aria-expanded',String(current && !taskPanel.hidden));
+  }
+}
+function showPanel() {
+  taskPanel.hidden=false;
+  taskBody.disabled=false;
+  taskPanel.scrollTop=0;
+  renderTask();
+  markSelection();
+  const heading=$('#taskPanelTitle');
+  heading.focus({preventScroll:true});
+  if(heading.getBoundingClientRect().top<0) taskPanel.scrollIntoView({block:'start'});
+}
+function closePanel(restore=true) {
+  if(taskPanel.hidden) return;
+  taskPanel.hidden=true;
   taskBody.disabled=false;
   const origin=section?document.querySelector('[data-brief="'+section+'"]'):
     document.querySelector('[data-task="'+activeTask+'"]');
-  if(origin && !origin.disabled) origin.focus({preventScroll:true});
-  else $('#taskView').focus({preventScroll:true});
-};
+  activeTask=section=null;
+  markSelection();
+  if(restore) (origin && !origin.disabled?origin:$('#taskView')).focus({preventScroll:true});
+}
+$('#taskClose').onclick=()=>closePanel();
+taskPanel.addEventListener('keydown',event=>{
+  if(event.key==='Escape' && !posting) closePanel();
+});
 // Direct peers run only the jobs authorized by the paired computer.
 const bootstrapUI=(()=>{
   const box=$('#bootstrap'), step=$('#pairStep'), message=$('#pairError');
@@ -1789,9 +1840,9 @@ const bootstrapUI=(()=>{
   readEnvironment();readState();
   return {sync(){readEnvironment();readState();}};
 })();
-$('#syncBtn').onclick=()=>{if(!working && !pending && !posting){bootstrapUI.sync();return refresh(true);}};
+$('#syncBtn').onclick=()=>{if(!working && !pending && !posting){bootstrapUI.sync();return taskPanel.hidden?refresh(true):reloadTask();}};
 function refreshVisible() {
-  if (!document.hidden && !selected && !working && !pending && !posting && !taskDialog.open) refresh();
+  if (!document.hidden && !selected && !working && !pending && !posting && !taskBody.contains(document.activeElement)) refresh();
 }
 document.addEventListener('visibilitychange',refreshVisible);
 setInterval(refreshVisible,20000);

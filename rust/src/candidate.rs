@@ -336,6 +336,13 @@ pub fn snapshot(repo: &Path, paths: &[String]) -> Result<(String, Files), String
     Ok((base, original.files))
 }
 
+pub(crate) fn review_sources(repo: &Path, id: &str, paths: &[String]) -> Result<Files, String> {
+    if !canonical(id) {
+        return Err("full commit ID required".into());
+    }
+    Ok(Snapshot::read(repo, id, paths)?.files)
+}
+
 /// Builds an unreferenced child of the current base with a private index.
 pub fn stage(repo: &Path, base: &str, paths: &[String], edits: &Files) -> Result<String, String> {
     if target(repo)? != base {

@@ -102,11 +102,15 @@ fn turn(root: &Path, driver: &str, args: &[String]) {
         }
     }
     let result = if reviewing {
-        if input.contains("decline-example") {
+        if input.contains("mapping-example") && !root.join("review-valid").exists() {
+            "invalid verdict"
+        } else if input.contains("decline-example") {
             r#"{"accept":false,"evidence":"The requested counterexample is missing"}"#
         } else {
             r#"{"accept":true,"evidence":"Independent fixture verified the requested result"}"#
         }
+    } else if input.contains("mapping-example") {
+        r#"{"answer":"Use scale","edits":{"consumer.py":"from mathlib import scale\\nscale(2)"}}"#
     } else if input.contains("develop-example") {
         r#"{"answer":"Implement the missing result","edits":{"logic.rs":"pub fn result() -> u32 { 42 }"}}"#
     } else if input.contains("change-example") {

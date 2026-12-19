@@ -293,6 +293,8 @@ def reject(trial, chat):
     detail = chat.call("task_get", id=task)
     assert "counterexample" in detail["review_evidence"]
     chat.call("task_decide", fail=True, epoch=1, id=task, lease=detail["lease"],
+              decision="retry_review", reason="Rejection cannot be overwritten")
+    chat.call("task_decide", fail=True, epoch=1, id=task, lease=detail["lease"],
               decision="retry_gate", reason="An ordinary rejection has no approved candidate")
     print("PASS slot allowlist overrides higher headroom and a rejected review cannot use retry_gate")
 
@@ -301,7 +303,9 @@ def integration(trial, chat):
     trial.git("init", "-q", "-b", "main")
     note = trial.repo / "note.txt"
     note.write_bytes(b"initial")
-    trial.git("add", "note.txt")
+    library = trial.repo / "mathlib.py"
+    library.write_text("def scale(n): return twice(n)\ndef twice(n): return n*2\ndef unrelated(): pass", encoding="utf8")
+    trial.git("add", "note.txt", "mathlib.py")
     trial.git("commit", "-q", "-m", "Synthetic base")
     trial.git("branch", "crew-integration")
     base = trial.git("rev-parse", "HEAD")
@@ -354,6 +358,33 @@ def integration(trial, chat):
         assert f"{trial.ssh_check} (macos aarch64)" in result["gate"], result
         print("PASS macOS aarch64 verified the detached candidate and generated file over SSH")
     interrupted(trial, chat, task, base, commit, result["gate"])
+    if not trial.ssh_check:
+        library.write_text("def scale(n): return 'uncommitted'", encoding="utf8")
+        mapped_review(trial, chat)
+
+
+def mapped_review(trial, chat):
+    policy = json.loads(trial.config.read_text(encoding="utf8"))
+    policy.update(files=["consumer.py"], review_sources=["mathlib.py"])
+    trial.config.write_text(json.dumps(policy), encoding="utf8")
+    task = dispatch(chat, "mapping-example", paths=["consumer.py"])
+    start = len(trial.turns())
+    commit = trial.run("once")["commit"]
+    assert trial.run("once")["status"] == "blocked"
+    detail = chat.call("task_get", id=task)
+    assert "structured answer" in detail["review_evidence"]
+    assert trial.git("rev-parse", "crew-integration") != commit
+    (trial.root / "review-valid").touch()
+    chat.call("task_decide", epoch=1, id=task, lease=detail["lease"],
+              decision="retry_review", reason="Repeat independent review of the same revision")
+    result = trial.run("once")
+    assert result["status"] == "done" and result["commit"] == commit
+    work, initial, retry = trial.turns()[start:]
+    assert "code_map" not in work[2] and initial[2] == retry[2]
+    assert initial[2]["candidate"] == commit
+    assert [item["source"] for item in initial[2]["code_map"]] == [
+        "def scale(n): return twice(n)", "def twice(n): return n*2"]
+    print("PASS candidate-only context and same-commit review retry after malformed verdict")
 
 
 def interrupted(trial, chat, task, base, commit, receipt):

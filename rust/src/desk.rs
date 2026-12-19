@@ -664,6 +664,21 @@ impl Desk {
                 let reason = field(args, "reason")?;
                 task.phase = match args["decision"].as_str() {
                     Some("cancel") => Phase::Cancelled,
+                    Some("retry_review")
+                        if matches!(task.phase, Phase::Blocked)
+                            && task.order.is_some()
+                            && task.revision.is_some()
+                            && task.assigned_identity.is_some()
+                            && task.gate.is_none()
+                            && task.prepared.is_none()
+                            && task.reviewer.is_some()
+                            && !task.review_evidence.is_empty()
+                            && task.review_evidence != "remote outcome unknown" =>
+                    {
+                        task.reviewer = None;
+                        task.review_evidence.clear();
+                        Phase::ReviewReady
+                    }
                     Some("retry_gate")
                         if (matches!(task.phase, Phase::Blocked) && task.gate.is_some()
                             || matches!(task.phase, Phase::Landing))
