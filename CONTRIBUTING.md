@@ -2,6 +2,19 @@
 
 PocketCrew는 아직 부족한 점이 많은 오픈 프로젝트예요. 써보면서 느낀 피드백부터 코드 기여까지, 어느 쪽이든 환영합니다.
 
+모두가 편하게 협업할 수 있도록 아래 그라운드룰을 지켜주세요. 규칙이 없어서 생기는 혼란을 막는 게 목적이에요.
+
+## 그라운드룰 (Ground Rules)
+
+1. **이슈 먼저** — 코드부터 짜지 말고, 이슈로 먼저 논의해 주세요. 방향이 다르면 만든 코드가 버려질 수 있어요. 작은 오타 수정은 예외예요.
+2. **작은 단위** — PR 하나에는 한 가지 변경만 담아 주세요. 큰 변경은 쪼개서 올려주세요.
+3. **테스트 통과** — PR 전에 테스트를 돌려 통과를 확인해 주세요. 새 기능에는 테스트를 함께 넣어주세요.
+4. **개인정보·토큰 금지** — 토큰, 비밀번호, 개인 주소, 실제 운영 데이터는 코드·이슈·PR 어디에도 올리지 마세요. 예시는 가짜 값으로 써주세요.
+5. **리뷰 승인 후 병합** — `main`은 보호되어 있어요. 승인 리뷰 1개 이상을 받은 뒤에만 병합할 수 있어요. 자기 PR을 스스로 승인·병합하지 마세요.
+6. **메인테이너 최종 결정** — 의견이 갈리면 메인테이너가 최종 결정해요. 결정에 이견이 있으면 이슈에서 근거를 들어 다시 논의할 수 있어요.
+7. **존중** — [행동 강령](CODE_OF_CONDUCT.md)을 지켜주세요. 사람을 공격하지 말고, 코드를 논의해 주세요.
+8. **보안은 비공개로** — 취약점은 공개 이슈에 올리지 말고 [SECURITY.md](SECURITY.md) 경로로 알려주세요.
+
 ## 피드백 남기기
 - 불편했던 점은 **사용 피드백** 이슈로 편하게 남겨주세요.
 - 오류는 **버그 신고**, 새 기능 아이디어는 **기능 제안** 템플릿을 써주세요.
@@ -17,3 +30,9 @@ PocketCrew는 아직 부족한 점이 많은 오픈 프로젝트예요. 써보�
 - 요구 사항: Python 3.10+ (표준 라이브러리만, 의존성 0). 이 원칙은 지켜주세요.
 - 실행: `./run.sh --seed video` 또는 `docker compose up -d`
 - 샘플 데이터 데모: `GW_DEMO=1 ./run.sh` (읽기 전용)
+
+---
+
+## Contributing (English summary)
+
+Ground rules: discuss in an issue before coding, keep PRs small and focused, make sure tests pass, never include tokens or personal data, merge only after an approving review, and maintainers make the final call when opinions differ. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md) and report vulnerabilities privately via [SECURITY.md](SECURITY.md).
