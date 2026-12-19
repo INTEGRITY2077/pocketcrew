@@ -26,3 +26,8 @@ PocketCrew가 어떻게 결정하고 운영하는지 정리했어요.
 ## English summary
 
 Day-to-day changes go through issues, PRs, and approving reviews. Maintainers make final calls on direction-changing decisions, handle merges, releases, conduct, and security. `main` must always work; releases are tagged with notes, and breaking changes are called out clearly.
+
+## 릴리스·버전
+- **시맨틱 버저닝**(MAJOR.MINOR.PATCH)을 써요. 호환 깨짐은 MAJOR, 기능 추가는 MINOR, 버그 수정은 PATCH예요.
+- 릴리스마다 변경 로그(CHANGELOG 또는 릴리스 노트)에 주요 변경을 적어요.
+- 보안 수정은 PATCH 릴리스로 빠르게 내요.

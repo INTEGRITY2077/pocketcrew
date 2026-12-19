@@ -25,3 +25,6 @@
 ## English summary
 
 Do not report vulnerabilities in public issues. Use GitHub's private vulnerability reporting (Security tab) or contact the maintainers privately. We fix first, disclose after, and credit reporters who wish to be named. Only the latest `main` receives security fixes.
+
+## 지원 버전
+보안 수정은 최신 릴리스에만 제공해요. 오래된 버전은 최신으로 올려주세요. 신고 후 7일 안에 접수 확인, 수정 후 공개 노트에 기여자를 표기해요(원하시면 익명).

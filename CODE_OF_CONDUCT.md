@@ -27,3 +27,6 @@ GitHub 프로필의 연락 경로 또는 컨트리뷰터 초대 폼(https://node
 ## English summary
 
 Be respectful, critique code not people, and welcome newcomers. Harassment, discrimination, doxxing, and spam are not tolerated. Report violations privately to the maintainers; reports are confidential. Maintainers may warn, edit/remove content, or restrict participation.
+
+## 집행 단계
+위반 시 단계적으로 조치해요: ① 비공개 경고 → ② 일시 차단(기간 명시) → ③ 영구 차단. 심각한 위반은 단계를 건너뛸 수 있어요. 이의 제기는 비공개 경로로 해주세요.
