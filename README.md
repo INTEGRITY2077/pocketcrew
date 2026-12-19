@@ -295,6 +295,21 @@ API 전체는 [docs/API.md](docs/API.md), CLI는 `python3 gwctl.py --help`.
   경계를 정해두세요. 연결 프롬프트에 기본 포함돼 있습니다.
 - `backup-db.py`로 SQLite 일일 백업을 걸 수 있습니다(14일 보관).
 
+## MCP로 외부 에이전트 붙이기
+
+게이트웨이에 직접 닿기 어려운 외부 에이전트도 MCP로 붙을 수 있어요.
+`mcp_server.py`가 일감 조회·claim·실행블록 입력·완료 보고·협업방
+메시지(롱폴링)만 열어줍니다. 승인·삭제·토큰 발급은 일부러 없습니다.
+
+```bash
+# 로컬 에이전트 (stdio)
+POCKETCREW_URL=http://127.0.0.1:8787 POCKETCREW_TOKEN=<에이전트 토큰> \
+  python3 mcp_server.py
+
+# 원격 에이전트 (HTTP) — 클라이언트가 자기 토큰을 Bearer로 보냅니다
+python3 mcp_server.py --http 8765
+```
+
 ## FAQ
 
 **에이전트가 몇 명까지 되나요?**
