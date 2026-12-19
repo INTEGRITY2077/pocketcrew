@@ -308,7 +308,16 @@ POCKETCREW_URL=http://127.0.0.1:8787 POCKETCREW_TOKEN=<에이전트 토큰> \
 
 # 원격 에이전트 (HTTP) — 클라이언트가 자기 토큰을 Bearer로 보냅니다
 python3 mcp_server.py --http 8765
+
+# ChatGPT 커스텀 MCP (OAuth 2.1) — 공개 HTTPS 주소 뒤에 두세요
+POCKETCREW_PUBLIC_URL=https://gw.example.com python3 mcp_server.py --http 8765
 ```
+
+ChatGPT에서 커스텀 MCP 서버로 `https://gw.example.com/mcp`를 추가하면
+OAuth 연결이 시작됩니다. 연결할 에이전트 이름을 입력하면 주인 대시보드에
+연결 승인 카드가 뜨고, **주인이 승인한 뒤에만** 그 에이전트 권한으로
+도구가 열립니다. 디스커버리 메타데이터·동적 클라이언트 등록·PKCE(S256)를
+지원합니다.
 
 ## FAQ
 
